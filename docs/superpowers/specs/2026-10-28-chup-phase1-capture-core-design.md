@@ -29,15 +29,17 @@ Chú thích, OCR, ghim ảnh, chụp cuộn, quay màn hình, tuỳ biến phím
 2. **App Sandbox bật.** Entitlements chỉ gồm:
    - `com.apple.security.app-sandbox` = true
    - `com.apple.security.assets.pictures.read-write` = true (thư mục mặc định `~/Pictures/Screenshots`)
-   - `com.apple.security.files.user-selected.read-write` = true (thư mục do người dùng chọn, giữ quyền bằng security-scoped bookmark)
+   - `com.apple.security.files.user-selected.read-write` = true (thư mục do người dùng chọn)
+   - `com.apple.security.files.bookmarks.app-scope` = true (giữ quyền thư mục đã chọn qua các lần mở app bằng security-scoped bookmark)
 3. **Hardened Runtime bật**, không dùng `disable-library-validation`, `allow-jit`, `allow-unsigned-executable-memory`.
 4. **Quyền macOS duy nhất là Ghi màn hình.** Không Trợ năng, không Theo dõi bàn phím, không micro, không camera.
 5. **Không thư viện bên thứ ba.** Chỉ dùng framework hệ thống: AppKit, SwiftUI, ScreenCaptureKit, Carbon (phím tắt), UniformTypeIdentifiers, ImageIO.
-6. **Ký bằng chứng chỉ Apple Development cố định** (team của chủ máy). Nhờ vậy quyền Ghi màn hình không bị macOS hỏi lại sau mỗi lần build.
+6. **Ký bằng chứng chỉ Apple Development cố định** (team `438RLR53H4`), chọn theo mã SHA-1 vì trong keychain có nhiều chứng chỉ trùng tên. Nhờ vậy quyền Ghi màn hình không bị macOS hỏi lại sau mỗi lần build.
 7. **`scripts/verify-security.sh`** chạy sau mỗi lần build và trả mã lỗi khác 0 khi:
    - entitlements có bất kỳ khoá `network.*` nào, hoặc thiếu `app-sandbox`
    - bản build không bật hardened runtime (`codesign -d --verbose` không có cờ `runtime`)
-   - `otool -L` cho thấy app liên kết tới thư viện ngoài `/System/Library/` và `/usr/lib/`
+   - entitlements có khoá nào ngoài 4 khoá ở mục 2.2
+   - `otool -L` cho thấy app liên kết tới thư viện ngoài `/System/Library/`, `/usr/lib/` và framework nội bộ `@rpath/ChupCore.framework`
 8. Ảnh xuất ra không chứa vị trí địa lý hay thông tin thiết bị. File PNG/JPG được ghi từ `CGImage` qua ImageIO, không kèm metadata EXIF/GPS.
 
 ## 3. Nền tảng và công cụ
@@ -149,11 +151,14 @@ Hiện khi mở app lần đầu, hoặc khi phát hiện chưa có quyền Ghi 
 | `Preferences` | Bọc `UserDefaults` có kiểu rõ ràng | — |
 | `Onboarding` | Màn hình hướng dẫn (SwiftUI) | Preferences, HotkeyService |
 
+Các khối thuần logic (`Geometry`, `FileNamer`, `ImageEncoder`, `HistoryStore`, `Preferences`, `KeyCombo`) nằm trong framework `ChupCore`, không phụ thuộc AppKit, để kiểm thử đơn vị không cần chạy app.
+
 Cấu trúc thư mục:
 
 ```
 Chup/
 ├── project.yml
+├── ChupCore/       (framework thuần logic)
 ├── Chup/
 │   ├── App/  Hotkeys/  Capture/  Selection/  QuickOverlay/
 │   ├── Output/  History/  Settings/  Onboarding/
