@@ -22,6 +22,8 @@ final class CanvasView: NSView {
     }
     var drag: CanvasDrag = .none
     var spaceDown = false
+    /// Ô gõ chữ đang mở (Nhiệm vụ 14).
+    var textEditor: TextEditorSession?
 
     private var cacheImage: CGImage?
     private var cacheDoc: AnnotationDocument?
@@ -72,12 +74,14 @@ final class CanvasView: NSView {
     private var maxFitZoom: CGFloat { 1 / (window?.backingScaleFactor ?? 2) }
 
     func fitToWindow() {
+        if isEditingText { layoutTextEditor() }
         fitMode = true
         viewport = .fit(image: outputSize, in: bounds.size, maxZoom: maxFitZoom)
         needsDisplay = true
     }
 
     func zoom(by factor: CGFloat, around anchor: CGPoint? = nil) {
+        finishTextEditing()
         fitMode = false
         viewport = viewport.zoomed(by: factor, around: anchor ?? CGPoint(x: bounds.midX, y: bounds.midY))
         needsDisplay = true

@@ -5,7 +5,7 @@ import ChupCore
 /// Tự kiểm thử (chỉ bản Debug): chạy một chuỗi lệnh vẽ trên canvas bằng sự kiện chuột/phím giả lập.
 /// Cú pháp, toạ độ theo pixel ảnh gốc, các lệnh cách nhau bằng ";":
 ///   `A x1 y1 x2 y2` (chữ cái công cụ + kéo), `A x1 y1 x2 y2 shift`, `N x y` (bấm),
-///   `K del | dup | undo | redo | left | esc`
+///   `K del | dup | undo | redo | left | esc`, `T x y chữ` (gõ chữ; trúng chữ cũ thì sửa)
 extension CanvasView {
     func runSelftestScript(_ script: String) {
         for raw in script.split(separator: ";") {
@@ -13,6 +13,17 @@ extension CanvasView {
             guard let head = parts.first else { continue }
             let nums = parts.dropFirst().compactMap { Double($0) }.map { CGFloat($0) }
             let shift = parts.contains("shift")
+            if head == "T", nums.count >= 2 {
+                // `T x y chữ cần gõ`: bấm công cụ Chữ tại (x, y), gõ (thay toàn bộ), kết thúc
+                state.selectTool(.text)
+                let p = CGPoint(x: nums[0], y: nums[1])
+                mouse(.leftMouseDown, p, shift: false) { mouseDown(with: $0) }
+                mouse(.leftMouseUp, p, shift: false) { mouseUp(with: $0) }
+                let text = parts.dropFirst(3).joined(separator: " ").replacingOccurrences(of: "\\n", with: "\n")
+                textEditor?.view.insertText(text, replacementRange: textEditor?.view.selectedRange() ?? NSRange())
+                finishTextEditing()
+                continue
+            }
             if head == "K" {
                 switch parts.dropFirst().first {
                 case "del": deleteSelection()

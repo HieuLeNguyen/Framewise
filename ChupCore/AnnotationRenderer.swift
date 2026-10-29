@@ -184,7 +184,7 @@ public final class AnnotationRenderer: @unchecked Sendable {
         ctx.restoreGState()
     }
 
-    static func contrastingText(on c: RGBA) -> CGColor {
+    public static func contrastingText(on c: RGBA) -> CGColor {
         let luminance = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
         return luminance > 0.6 ? CGColor(gray: 0, alpha: 1) : CGColor(gray: 1, alpha: 1)
     }

@@ -6,6 +6,7 @@ extension CanvasView {
     // MARK: - Chuột
 
     override func mouseDown(with event: NSEvent) {
+        if isEditingText { finishTextEditing() }
         window?.makeFirstResponder(self)
         let v = convert(event.locationInWindow, from: nil)
         if spaceDown {
@@ -16,6 +17,13 @@ extension CanvasView {
         guard !state.readOnly else { return }
         let p = viewToSource(v)
         let tool = state.tool
+        // Nhấp đúp vào chữ có sẵn (ở mọi công cụ) để sửa; công cụ Chữ bấm trúng chữ cũng sửa.
+        if event.clickCount == 2 || tool == .text,
+           let id = AnnotationGeometry.hitTest(p, in: state.document.annotations, scale: sourcePerPoint),
+           let hit = state.document.annotations.first(where: { $0.id == id }), case .text = hit.kind {
+            beginTextEditing(at: p, existing: hit)
+            return
+        }
         if tool == .select || event.modifierFlags.contains(.command) {
             beginSelectDrag(at: v, source: p)
             return
@@ -23,8 +31,10 @@ extension CanvasView {
         switch tool {
         case .counter:
             placeCounter(at: p)
-        case .text, .crop, .select:
-            break   // chữ: Nhiệm vụ 14; cắt: Nhiệm vụ 15
+        case .text:
+            beginTextEditing(at: p)
+        case .crop, .select:
+            break   // cắt: Nhiệm vụ 15
         default:
             state.selection = nil
             transient = Annotation(kind: Self.initialKind(for: tool, at: p), style: state.styleForNewAnnotation())

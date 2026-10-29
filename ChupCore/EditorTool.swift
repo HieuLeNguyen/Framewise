@@ -29,8 +29,8 @@ public enum EditorTool: String, CaseIterable, Sendable {
         switch self {
         case .highlight: s.color = .yellow; s.width = 20; s.shadow = false
         case .pen: s.width = 4
-        case .text: s.fontSize = 28
-        case .counter: s.fontSize = 22
+        case .text: s.fontSize = 36; s.textBackground = .solid
+        case .counter: s.fontSize = 28
         case .redact: s.color = .black; s.shadow = false
         default: break
         }
