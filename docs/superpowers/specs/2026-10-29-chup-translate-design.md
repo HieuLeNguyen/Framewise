@@ -81,13 +81,14 @@ Mọi toạ độ là **toạ độ pixel ảnh gốc** như các chú thích kh
 
 | Thành phần | Nơi đặt | Trách nhiệm |
 |---|---|---|
-| `Annotation.Kind.translation(rect:, original:, translated:, background:, foreground:)` | ChupCore | Loại chú thích mới; mã hoá JSON `"type": "translation"`. Bản cũ đọc thành `unknown` và giữ nguyên. |
+| `Annotation.Kind.translation(TranslationBlock)` | ChupCore | Loại chú thích mới. `TranslationBlock`: `rect`, `original`, `translated`, `background`, `foreground`, `lineHeight` (chiều cao dòng gốc, giới hạn cỡ chữ dịch). JSON `"type": "translation"`; bản cũ đọc thành `unknown` và giữ nguyên. |
 | `AnnotationDocument.showTranslation: Bool` | ChupCore | Nút gạt Gốc/Bản dịch, mặc định `true`, lưu cùng tài liệu. Thiếu khoá khi giải mã thì `true`. |
 | `RecognizedLine` | ChupCore | `text`, `rect` (pixel ảnh gốc, gốc trên-trái), `confidence`. |
 | `TextBlockGrouper` | ChupCore | Gộp dòng thành đoạn: hai dòng liền nhau thuộc cùng đoạn khi khoảng cách dọc ≤ 0,8 × chiều cao dòng, chiều cao chênh ≤ 35 %, và phần chồng ngang ≥ 30 % dòng hẹp hơn. Sắp đoạn theo thứ tự đọc. Chữ trong đoạn nối bằng dấu cách (giữ xuống dòng nếu dòng trước kết thúc bằng `.`, `:`, `!`, `?`). |
 | `TextFit` | ChupCore | Cỡ chữ lớn nhất (đơn vị pixel ảnh gốc, giới hạn 8…72, không lớn hơn 1,2 × chiều cao dòng gốc) để chữ vừa ô, dùng `TextLayout` (CoreText) có sẵn. |
 | `BackgroundSampler` | ChupCore | Màu nền = trung vị các pixel trên viền ngoài khung (dày 2 px, ra ngoài 3 px). |
-| `ContrastColor` | ChupCore | Đen hoặc trắng theo độ sáng tương đối (WCAG) của nền. |
+| Màu chữ | ChupCore | Dùng lại `AnnotationRenderer.contrastingText(on:)`: đen hoặc trắng theo độ sáng của nền. |
+| `TranslationLayout` | ChupCore | Khối một dòng mà chữ dịch không vừa ở 0,85 × chiều cao dòng gốc thì giãn sang phải, tới mép ảnh (chừa 4 px) hoặc trước khối bên cạnh (chừa 8 px). |
 | `AnnotationRenderer` (mở rộng) | ChupCore | Vẽ khối dịch: ô nền (bo góc 2 px) + chữ theo `TextFit`. Bỏ qua khi `showTranslation == false`. |
 | `TextRecognizer` | Chup/Translate | Bọc Vision `RecognizeTextRequest` (`.accurate`, tự đoán ngôn ngữ, sửa lỗi chính tả). Trả `[RecognizedLine]`. |
 | `Translator` | Chup/Translate | Đoán ngôn ngữ nguồn bằng `NLLanguageRecognizer`; kiểm tra `LanguageAvailability`; dịch theo lô qua `TranslationHost` (app hỗ trợ macOS 15, còn `TranslationSession(installedSource:)` chỉ có từ macOS 26). |
@@ -138,13 +139,14 @@ Nếu sandbox chặn dịch: dừng lại và báo người dùng trước khi l
 - `TextBlockGrouper`: hai cột chữ tách thành hai đoạn; đoạn 3 dòng gộp thành một; dòng tiêu đề cỡ lớn tách khỏi đoạn thân; thứ tự đọc đúng; nối chữ giữ xuống dòng sau dấu chấm.
 - `TextFit`: chữ ngắn không vượt 1,2 × chiều cao dòng; chữ dài co lại vừa ô; không nhỏ hơn 8.
 - `BackgroundSampler`: nền trắng có chữ đen → trắng; khung chạm mép ảnh không lỗi.
-- `ContrastColor`: nền trắng → đen; nền xanh đậm → trắng.
+- Màu chữ tương phản: nền trắng → đen; nền xanh đậm → trắng.
+- `TranslationLayout`: khối một dòng giãn sang phải khi chữ dịch dài; dừng trước khối bên cạnh; khối nhiều dòng giữ nguyên.
 - `AnnotationRenderer`: `showTranslation = false` thì ảnh giống hệt khi không có khối dịch.
 - `Preferences`: `translateTarget`, `autoTranslate` mặc định và lưu/đọc lại.
 
 ### 5.2 Tự kiểm thử trên app (bản Debug)
 
-`CHUP_SELFTEST=translate`: tạo ảnh mẫu có chữ tiếng Anh (một tiêu đề, một đoạn hai dòng, hai nút), mở trình chỉnh sửa và dịch sang tiếng Việt; chụp cửa sổ để so. `CHUP_SELFTEST_TRANSLATE=original` chuyển sang "Gốc".
+`CHUP_SELFTEST=translate`: tạo ảnh mẫu có chữ tiếng Anh (một tiêu đề, một đoạn hai dòng, hai nút), mở trình chỉnh sửa và dịch sang tiếng Việt; chụp cửa sổ để so. `CHUP_SELFTEST_TRANSLATE=original` chuyển sang "Gốc"; `=edit` nhấp đúp sửa chữ dịch của một nút. `CHUP_SELFTEST=settings CHUP_SELFTEST_TAB=translate` mở tab Dịch.
 
 ### 5.3 Nghiệm thu thủ công
 
