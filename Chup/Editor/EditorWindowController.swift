@@ -34,10 +34,11 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
         stack.orientation = .vertical
         stack.spacing = 0
         stack.distribution = .fill
-        for v in [toolbar, bottom] {
-            v.setContentHuggingPriority(.required, for: .vertical)
-            v.setContentCompressionResistancePriority(.required, for: .vertical)
-        }
+        // Không để SwiftUI tự đề xuất kích thước cho cửa sổ: tránh vòng cập nhật ràng buộc làm AppKit ném ngoại lệ.
+        toolbar.sizingOptions = []
+        bottom.sizingOptions = []
+        toolbar.heightAnchor.constraint(equalToConstant: EditorBarsLayout.toolbarHeight).isActive = true
+        bottom.heightAnchor.constraint(equalToConstant: EditorBarsLayout.bottomHeight).isActive = true
         canvas.setContentHuggingPriority(.defaultLow, for: .vertical)
         window.contentView = stack
         // NSStackView không tự kéo giãn view con theo chiều ngang.

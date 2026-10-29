@@ -36,6 +36,8 @@ final class CanvasView: NSView {
         self.state = state
         super.init(frame: CGRect(x: 0, y: 0, width: 900, height: 600))
         wantsLayer = true
+        // Từ macOS 14 view không tự cắt phần vẽ tràn khung: không cắt thì ảnh phóng to đè lên thanh công cụ.
+        clipsToBounds = true
         layerContentsRedrawPolicy = .onSetNeedsDisplay
         observeState()
     }

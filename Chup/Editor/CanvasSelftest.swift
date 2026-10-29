@@ -21,7 +21,7 @@ extension CanvasView {
                 mouse(.leftMouseUp, p, shift: false) { mouseUp(with: $0) }
                 let text = parts.dropFirst(3).joined(separator: " ").replacingOccurrences(of: "\\n", with: "\n")
                 textEditor?.view.insertText(text, replacementRange: textEditor?.view.selectedRange() ?? NSRange())
-                finishTextEditing()
+                if !parts.contains("open") { finishTextEditing() }
                 continue
             }
             if head == "K" {
@@ -33,6 +33,8 @@ extension CanvasView {
                 case "left": nudgeSelection(byOutput: CGVector(dx: -10, dy: 0))
                 case "enter": applyCrop()
                 case "save": commandHandler?(.save)
+                case "zoomin": zoom(by: 2.5)
+                case "panup": fitMode = false; viewport.offset.y += 400
                 case "rotr": state.rotate(clockwise: true)
                 case "fliph": state.flip(horizontal: true)
                 case "16:9": state.cropAspect = .sixteenNine; applyAspectToDraft()

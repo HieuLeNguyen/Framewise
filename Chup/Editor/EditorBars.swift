@@ -136,9 +136,9 @@ struct EditorBottomBar: View {
         let tool = state.styleTool
         let s = state.currentStyle
         if tool != .redact || s.redactMode == .solid {
-            HStack(spacing: 6) {
+            HStack(spacing: 10) {
                 ForEach(Self.swatches, id: \.self) { c in
-                    Circle().fill(Color(cgColor: c.cgColor)).frame(width: 18, height: 18)
+                    Circle().fill(Color(cgColor: c.cgColor)).frame(width: 20, height: 20)
                         .overlay(Circle().stroke(Color.primary.opacity(s.color == c ? 0.9 : 0.25), lineWidth: s.color == c ? 2 : 1))
                         .onTapGesture { set { $0.color = c } }
                 }
@@ -147,8 +147,9 @@ struct EditorBottomBar: View {
                     set: { color in
                         guard let c = NSColor(color).usingColorSpace(.sRGB) else { return }
                         set { $0.color = RGBA(r: c.redComponent, g: c.greenComponent, b: c.blueComponent, a: c.alphaComponent) }
-                    }), supportsOpacity: false).labelsHidden().frame(width: 28)
+                    }), supportsOpacity: false).labelsHidden().frame(width: 28).padding(.leading, 2)
             }
+            .padding(.trailing, 6)
         }
         switch tool {
         case .arrow, .line, .rect, .ellipse, .pen, .highlight:

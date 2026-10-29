@@ -37,19 +37,27 @@ extension CanvasView {
         tv.isRichText = false
         tv.allowsUndo = true
         tv.drawsBackground = false
-        tv.textContainerInset = .zero
         tv.textContainer?.lineFragmentPadding = 0
-        tv.isHorizontallyResizable = true
+        tv.isHorizontallyResizable = false
         tv.isVerticallyResizable = true
         tv.textContainer?.widthTracksTextView = false
-        tv.textContainer?.containerSize = CGSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         tv.font = TextLayout.font(size: CGFloat(style.fontSize) * viewport.zoom) as NSFont
-        tv.textColor = style.textBackground == .solid ? NSColor(cgColor: AnnotationRenderer.contrastingText(on: style.color)) : NSColor(cgColor: style.color.cgColor)
-        tv.insertionPointColor = .controlAccentColor
+        tv.insertionPointColor = style.textBackground == .solid ? NSColor(cgColor: AnnotationRenderer.contrastingText(on: style.color)) : .controlAccentColor
+        tv.textColor = style.textBackground == .solid ? NSColor(cgColor: AnnotationRenderer.contrastingText(on: style.color))
+                                                      : NSColor(cgColor: style.color.cgColor)
+        // Trông giống hệt kết quả cuối: cùng nền, bo góc và lề như AnnotationRenderer.
+        let pad = CGFloat(style.fontSize) * 0.25 * viewport.zoom
+        tv.textContainerInset = style.textBackground == .solid ? CGSize(width: pad, height: pad * 0.6) : CGSize(width: 2, height: 2)
         tv.wantsLayer = true
-        tv.layer?.borderColor = NSColor.controlAccentColor.cgColor
-        tv.layer?.borderWidth = 1
-        if style.textBackground == .solid { tv.layer?.backgroundColor = style.color.cgColor }
+        if style.textBackground == .solid {
+            tv.layer?.backgroundColor = style.color.cgColor
+            tv.layer?.cornerRadius = pad
+        } else {
+            tv.layer?.borderColor = NSColor.controlAccentColor.withAlphaComponent(0.8).cgColor
+            tv.layer?.borderWidth = 1
+            tv.layer?.cornerRadius = 3
+            tv.shadow = { let s = NSShadow(); s.shadowBlurRadius = 3; s.shadowColor = .black.withAlphaComponent(0.5); return s }()
+        }
         tv.string = string
         tv.onFinish = { [weak self] in self?.finishTextEditing() }
         let observer = NotificationCenter.default.addObserver(forName: NSText.didChangeNotification, object: tv, queue: .main) { [weak self] _ in
@@ -64,15 +72,42 @@ extension CanvasView {
         needsDisplay = true
     }
 
-    /// Ô gõ giữ góc trên-trái tại điểm gốc, co giãn theo nội dung.
+    /// Ô gõ giữ góc trên-trái của chữ tại điểm gốc; rộng tối đa tới mép phải ảnh rồi tự xuống dòng.
     func layoutTextEditor() {
         guard let session = textEditor, let lm = session.view.layoutManager, let tc = session.view.textContainer else { return }
+        let inset = session.view.textContainerInset
+        let topLeft = sourceToView(session.origin)
+        let maxTextWidth = max(80, imageRectInView.maxX - topLeft.x - inset.width * 2 - 4)
+        tc.containerSize = CGSize(width: maxTextWidth, height: .greatestFiniteMagnitude)
         lm.ensureLayout(for: tc)
         let used = lm.usedRect(for: tc).size
-        let minHeight = (session.view.font?.boundingRectForFont.height ?? 20)
-        let size = CGSize(width: max(used.width + 4, 40), height: max(used.height, minHeight))
-        let topLeft = sourceToView(session.origin)
-        session.view.frame = CGRect(x: topLeft.x, y: topLeft.y - size.height, width: size.width, height: size.height)
+        let lineHeight = lm.defaultLineHeight(for: session.view.font ?? .systemFont(ofSize: 13))
+        let text = CGSize(width: max(used.width + 2, lineHeight), height: max(used.height, lineHeight))
+        let size = CGSize(width: text.width + inset.width * 2, height: text.height + inset.height * 2)
+        session.view.frame = CGRect(x: topLeft.x - inset.width, y: topLeft.y + inset.height - size.height,
+                                    width: size.width, height: size.height)
+    }
+
+    /// Chuỗi đã gõ, với mỗi chỗ tự xuống dòng đổi thành ngắt dòng thật để ảnh xuất ra giống lúc gõ.
+    private func hardWrappedString(_ tv: NSTextView) -> String {
+        guard let lm = tv.layoutManager, let tc = tv.textContainer else { return tv.string }
+        let ns = tv.string as NSString
+        var lines: [String] = []
+        lm.enumerateLineFragments(forGlyphRange: lm.glyphRange(for: tc)) { _, _, _, glyphRange, _ in
+            let r = lm.characterRange(forGlyphRange: glyphRange, actualGlyphRange: nil)
+            lines.append(ns.substring(with: r))
+        }
+        guard !lines.isEmpty else { return tv.string }
+        // Dòng kết thúc bằng \n giữ nguyên; dòng tự xuống thì bỏ khoảng trắng cuối rồi nối bằng \n.
+        var out = ""
+        for (i, line) in lines.enumerated() {
+            if line.hasSuffix("\n") || i == lines.count - 1 {
+                out += line
+            } else {
+                out += line.replacingOccurrences(of: "\\s+$", with: "", options: .regularExpression) + "\n"
+            }
+        }
+        return out
     }
 
     /// Kết thúc gõ: chuỗi rỗng thì bỏ (hoặc xoá nét cũ), ngược lại lưu thành một bước hoàn tác.
@@ -80,7 +115,8 @@ extension CanvasView {
         guard let session = textEditor else { return }
         textEditor = nil
         NotificationCenter.default.removeObserver(session.observer)
-        let text = session.view.string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "" : session.view.string
+        let typed = hardWrappedString(session.view)
+        let text = typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "" : typed.trimmingCharacters(in: .newlines)
         session.view.removeFromSuperview()
         excludedID = nil
         var doc = state.document
