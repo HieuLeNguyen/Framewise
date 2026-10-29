@@ -1,5 +1,8 @@
 import Foundation
 
+/// Việc làm ngay sau mỗi lần chụp.
+public enum AfterCaptureAction: String, CaseIterable, Sendable { case stack, editor, nothing }
+
 public enum RetentionPolicy: Int, CaseIterable, Sendable {
     case days7 = 7, days30 = 30, days90 = 90, forever = 0
     public var interval: TimeInterval? { self == .forever ? nil : TimeInterval(rawValue) * 86_400 }
@@ -13,6 +16,7 @@ public final class Preferences: @unchecked Sendable {
         static let saveFolderBookmark = "saveFolderBookmark", onboarding = "hasCompletedOnboarding"
         static let freezeScreen = "freezeScreen"
         static let openEditorAfterCapture = "openEditorAfterCapture", annotationShadow = "annotationShadow"
+        static let afterCapture = "afterCapture", overlayPosition = "overlayPosition", overlayAutoHide = "overlayAutoHide"
         static func style(_ tool: EditorTool) -> String { "style.\(tool.rawValue)" }
     }
     private let defaults: UserDefaults
@@ -24,6 +28,7 @@ public final class Preferences: @unchecked Sendable {
             Key.windowShadow: true, Key.playSound: true, Key.retention: RetentionPolicy.days30.rawValue,
             Key.onboarding: false, Key.freezeScreen: false,
             Key.openEditorAfterCapture: false, Key.annotationShadow: true,
+            Key.overlayPosition: OverlayPosition.bottomLeft.rawValue, Key.overlayAutoHide: 6,
         ])
     }
 
@@ -44,6 +49,20 @@ public final class Preferences: @unchecked Sendable {
     public var freezeScreen: Bool { get { defaults.bool(forKey: Key.freezeScreen) } set { defaults.set(newValue, forKey: Key.freezeScreen) } }
     /// Chụp xong mở thẳng trình chỉnh sửa thay vì hiện thẻ ở góc.
     public var openEditorAfterCapture: Bool { get { defaults.bool(forKey: Key.openEditorAfterCapture) } set { defaults.set(newValue, forKey: Key.openEditorAfterCapture) } }
+    /// Chưa từng đặt thì chuyển từ khoá cũ `openEditorAfterCapture`.
+    public var afterCapture: AfterCaptureAction {
+        get {
+            if let raw = defaults.string(forKey: Key.afterCapture), let v = AfterCaptureAction(rawValue: raw) { return v }
+            return openEditorAfterCapture ? .editor : .stack
+        }
+        set { defaults.set(newValue.rawValue, forKey: Key.afterCapture) }
+    }
+    public var overlayPosition: OverlayPosition {
+        get { OverlayPosition(rawValue: defaults.string(forKey: Key.overlayPosition) ?? "") ?? .bottomLeft }
+        set { defaults.set(newValue.rawValue, forKey: Key.overlayPosition) }
+    }
+    /// Số giây trước khi chồng thẻ tự ẩn; 0 = không tự ẩn.
+    public var overlayAutoHide: Int { get { defaults.integer(forKey: Key.overlayAutoHide) } set { defaults.set(newValue, forKey: Key.overlayAutoHide) } }
     /// Bóng đổ nhẹ cho mũi tên, khung, chữ.
     public var annotationShadow: Bool { get { defaults.bool(forKey: Key.annotationShadow) } set { defaults.set(newValue, forKey: Key.annotationShadow) } }
 
