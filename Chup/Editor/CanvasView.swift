@@ -5,9 +5,6 @@ import ChupCore
 /// mỗi sự kiện chuột chỉ vẽ thêm nét đang thao tác, khung chọn và tay nắm.
 @MainActor
 final class CanvasView: NSView {
-    /// Chiều cao thanh công cụ + thanh dưới (thêm ở Nhiệm vụ 16).
-    static let chromeHeight: CGFloat = 0
-
     let state: EditorState
     let renderer = AnnotationRenderer()
     var viewport = ViewportTransform(zoom: 1, offset: .zero)
@@ -26,6 +23,8 @@ final class CanvasView: NSView {
     var cropDraft: CGRect?
     /// Khoá bố cục lần trước: đổi khung cắt/xoay/lật hoặc vào/ra công cụ Cắt thì vừa lại cửa sổ.
     private var layoutKey: String = ""
+    /// ⌘Z, ⌘C, ⌘S… chuyển lên cửa sổ.
+    var commandHandler: ((EditorCommand) -> Void)?
     /// Ô gõ chữ đang mở (Nhiệm vụ 14).
     var textEditor: TextEditorSession?
 

@@ -4,7 +4,7 @@ import ChupCore
 /// Trạng thái của một cửa sổ chỉnh sửa. Mọi thay đổi tài liệu đi qua `commit` để hoàn tác được.
 @MainActor @Observable
 final class EditorState {
-    let item: HistoryItem
+    private(set) var item: HistoryItem
     let base: CGImage
     let readOnly: Bool
     private let prefs: Preferences
@@ -53,7 +53,10 @@ final class EditorState {
         dropStaleSelection()
     }
 
-    func markSaved() { isDirty = false }
+    func markSaved(exportedPath: String?) {
+        isDirty = false
+        if let exportedPath { item.exportedPath = exportedPath }
+    }
 
     func selectTool(_ t: EditorTool) {
         if t == .crop, tool != .crop { previousTool = tool }
@@ -61,6 +64,18 @@ final class EditorState {
         if t != .select { selection = nil }
         style = prefs.style(for: t)
     }
+
+    /// Kiểu đang hiển thị ở thanh dưới: của nét đang chọn, hoặc của công cụ hiện tại.
+    var currentStyle: AnnotationStyle { selectedAnnotation?.style ?? style }
+    /// Công cụ quyết định các thuộc tính hiện ở thanh dưới.
+    var styleTool: EditorTool { selectedAnnotation.flatMap { EditorTool.tool(for: $0.kind) } ?? tool }
+
+    private var styleSession = false
+    private var styleSessionPushed = false
+
+    /// Bắt đầu/kết thúc một lần kéo thanh trượt: mọi thay đổi trong lúc kéo gộp thành một bước hoàn tác.
+    func beginStyleChange() { styleSession = true; styleSessionPushed = false }
+    func endStyleChange() { styleSession = false; styleSessionPushed = false }
 
     var selectedAnnotation: Annotation? {
         guard let selection else { return nil }
@@ -72,7 +87,12 @@ final class EditorState {
         if let selected = selectedAnnotation, let i = document.annotations.firstIndex(where: { $0.id == selected.id }) {
             var doc = document
             doc.annotations[i].style = s
-            commit(doc)
+            if styleSession, styleSessionPushed {
+                undo.replaceCurrent(doc)
+            } else {
+                commit(doc)
+                styleSessionPushed = styleSession
+            }
             if let t = EditorTool.tool(for: selected.kind) { prefs.setStyle(s, for: t) }
             if tool == EditorTool.tool(for: selected.kind) { style = s }
         } else {

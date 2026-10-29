@@ -1,30 +1,57 @@
 import AppKit
 import ChupCore
+import SwiftUI
 
-/// Cửa sổ chỉnh sửa một ảnh.
+/// Cửa sổ chỉnh sửa một ảnh: thanh công cụ, canvas, thanh thuộc tính.
 @MainActor
 final class EditorWindowController: NSWindowController, NSWindowDelegate {
     let state: EditorState
     let canvas: CanvasView
+    let saver: EditorSaver
+    private let output: OutputService
     var onClose: (() -> Void)?
+    private var closeConfirmed = false
 
-    init(state: EditorState) {
+    init(state: EditorState, saver: EditorSaver, output: OutputService) {
         self.state = state
+        self.saver = saver
+        self.output = output
         canvas = CanvasView(state: state)
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 900, height: 600),
                               styleMask: [.titled, .closable, .miniaturizable, .resizable],
                               backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        window.contentMinSize = CGSize(width: 640, height: 420)
-        window.title = state.item.exportedPath.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "Chụp"
+        window.contentMinSize = CGSize(width: 720, height: 420)
         window.tabbingMode = .disallowed
         super.init(window: window)
         window.delegate = self
-        window.contentView = canvas
+        updateTitle()
+
+        let actions = makeActions()
+        let toolbar = NSHostingView(rootView: EditorToolbar(state: state, actions: actions))
+        let bottom = NSHostingView(rootView: EditorBottomBar(state: state, actions: actions))
+        let stack = NSStackView(views: [toolbar, canvas, bottom])
+        stack.orientation = .vertical
+        stack.spacing = 0
+        stack.distribution = .fill
+        for v in [toolbar, bottom] {
+            v.setContentHuggingPriority(.required, for: .vertical)
+            v.setContentCompressionResistancePriority(.required, for: .vertical)
+        }
+        canvas.setContentHuggingPriority(.defaultLow, for: .vertical)
+        window.contentView = stack
+        // NSStackView không tự kéo giãn view con theo chiều ngang.
+        for v in [toolbar, canvas, bottom] { v.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true }
+        canvas.commandHandler = { [weak self] command in self?.perform(command) }
         sizeToImage()
     }
 
     required init?(coder: NSCoder) { fatalError("không dùng") }
+
+    private func updateTitle() {
+        let name = state.item.exportedPath.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "Chụp"
+        window?.title = state.readOnly ? "\(name) — chỉ xem" : name
+    }
 
     func bringToFront() {
         NSApp.activate()
@@ -48,15 +75,119 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
         guard let visible = screen?.visibleFrame else { return }
         let scale = screen?.backingScaleFactor ?? 2
         let image = state.document.transform.outputSize
-        let chrome = CGSize(width: 48, height: 48 + CanvasView.chromeHeight)
-        let size = CGSize(width: min(max(image.width / scale + chrome.width, 640), visible.width * 0.85),
+        let chrome = CGSize(width: 48, height: 48 + EditorBarsLayout.toolbarHeight + EditorBarsLayout.bottomHeight)
+        let size = CGSize(width: min(max(image.width / scale + chrome.width, 720), visible.width * 0.85),
                           height: min(max(image.height / scale + chrome.height, 420), visible.height * 0.85))
         let frame = window.frameRect(forContentRect: CGRect(origin: .zero, size: size))
         window.setFrame(CGRect(x: visible.midX - frame.width / 2, y: visible.midY - frame.height / 2,
                                width: frame.width, height: frame.height), display: false)
     }
 
+    // MARK: - Thao tác
+
+    private func makeActions() -> EditorActions {
+        EditorActions(
+            selectTool: { [weak self] tool in
+                guard let self else { return }
+                canvas.finishTextEditing()
+                if state.tool == .crop, tool != .crop { canvas.cancelCrop() }
+                state.selectTool(tool)
+                focusCanvas()
+            },
+            undo: { [weak self] in self?.perform(.undo) },
+            redo: { [weak self] in self?.perform(.redo) },
+            copy: { [weak self] in self?.perform(.copy) },
+            save: { [weak self] in self?.perform(.save) },
+            chooseFolder: { [weak self] in
+                guard let self, output.folders.chooseFolder() else { return }
+                Task { _ = await self.saver.save(forceNewFile: true); self.updateTitle() }
+            },
+            rotate: { [weak self] cw in self?.state.rotate(clockwise: cw) },
+            flip: { [weak self] h in self?.state.flip(horizontal: h) },
+            aspectChanged: { [weak self] in self?.canvas.applyAspectToDraft(); self?.focusCanvas() },
+            applyCrop: { [weak self] in self?.canvas.applyCrop(); self?.focusCanvas() },
+            cancelCrop: { [weak self] in self?.canvas.cancelCrop(); self?.focusCanvas() },
+            focusCanvas: { [weak self] in self?.focusCanvas() },
+            dragView: { [weak self] in
+                let v = DragSourceView(frame: CGRect(x: 0, y: 0, width: 64, height: 28))
+                v.makeFile = { self?.saver.temporaryFile() }
+                v.makeThumbnail = {
+                    guard let image = self?.saver.render() else { return nil }
+                    return NSImage(cgImage: image, size: CGSize(width: image.width, height: image.height))
+                }
+                return v
+            }
+        )
+    }
+
+    private func focusCanvas() { window?.makeFirstResponder(canvas) }
+
+    func perform(_ command: EditorCommand) {
+        canvas.finishTextEditing()
+        switch command {
+        case .undo: state.performUndo()
+        case .redo: state.performRedo()
+        case .copy: saver.copy()
+        case .save: Task { _ = await saver.save(); updateTitle() }
+        }
+        focusCanvas()
+    }
+
+    // MARK: - Đóng
+
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        canvas.finishTextEditing()
+        guard state.isDirty, !state.readOnly, !closeConfirmed else { return true }
+        let alert = Self.unsavedAlert()
+        alert.beginSheetModal(for: sender) { [weak self] response in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                switch response {
+                case .alertFirstButtonReturn:
+                    Task {
+                        if await self.saver.save() { self.forceClose() }
+                    }
+                case .alertSecondButtonReturn:
+                    self.forceClose()
+                default:
+                    break
+                }
+            }
+        }
+        return false
+    }
+
+    /// Hỏi lưu bằng hộp thoại modal (khi thoát app). Trả `false` nếu người dùng huỷ.
+    func confirmBeforeQuit() async -> Bool {
+        canvas.finishTextEditing()
+        guard state.isDirty, !state.readOnly else { return true }
+        bringToFront()
+        switch Self.unsavedAlert().runModal() {
+        case .alertFirstButtonReturn: return await saver.save()
+        case .alertSecondButtonReturn: return true
+        default: return false
+        }
+    }
+
+    private static func unsavedAlert() -> NSAlert {
+        let a = NSAlert()
+        a.messageText = "Lưu thay đổi trước khi đóng?"
+        a.informativeText = "Nét vẽ chưa lưu sẽ mất."
+        a.addButton(withTitle: "Lưu")
+        a.addButton(withTitle: "Không lưu")
+        a.addButton(withTitle: "Huỷ")
+        return a
+    }
+
+    private func forceClose() {
+        closeConfirmed = true
+        window?.close()
+    }
+
     func windowWillClose(_ notification: Notification) {
         onClose?()
     }
 }
+
+/// Lệnh bàn phím chuyển từ canvas lên cửa sổ.
+enum EditorCommand { case undo, redo, copy, save }

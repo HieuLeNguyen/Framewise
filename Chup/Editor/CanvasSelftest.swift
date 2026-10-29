@@ -32,6 +32,7 @@ extension CanvasView {
                 case "redo": state.performRedo()
                 case "left": nudgeSelection(byOutput: CGVector(dx: -10, dy: 0))
                 case "enter": applyCrop()
+                case "save": commandHandler?(.save)
                 case "rotr": state.rotate(clockwise: true)
                 case "fliph": state.flip(horizontal: true)
                 case "16:9": state.cropAspect = .sixteenNine; applyAspectToDraft()

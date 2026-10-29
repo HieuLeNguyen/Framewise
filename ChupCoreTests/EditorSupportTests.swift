@@ -27,6 +27,18 @@ final class UndoStackTests: XCTestCase {
         XCTAssertFalse(s.canUndo)
     }
 
+    func testReplaceCurrentCoalescesIntoOneStep() {
+        var s = UndoStack(0)
+        s.push(1)
+        s.replaceCurrent(2)
+        s.replaceCurrent(3)
+        XCTAssertEqual(s.current, 3)
+        s.undo()
+        XCTAssertEqual(s.current, 0)
+        s.redo()
+        XCTAssertEqual(s.current, 3)
+    }
+
     func testLimit() {
         var s = UndoStack(0, limit: 3)
         for i in 1...10 { s.push(i) }

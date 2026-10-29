@@ -7,11 +7,23 @@ import ImageIO
 final class EditorCoordinator {
     private let prefs: Preferences
     private let history: HistoryStore
+    private let output: OutputService
     private var windows: [UUID: EditorWindowController] = [:]
 
-    init(prefs: Preferences, history: HistoryStore) {
+    init(prefs: Preferences, history: HistoryStore, output: OutputService) {
         self.prefs = prefs
         self.history = history
+        self.output = output
+    }
+
+    var hasUnsavedChanges: Bool { windows.values.contains { $0.state.isDirty && !$0.state.readOnly } }
+
+    /// Hỏi lưu từng cửa sổ chưa lưu khi thoát app. `false` = người dùng huỷ thoát.
+    func confirmQuit() async -> Bool {
+        for controller in windows.values where controller.state.isDirty {
+            if !(await controller.confirmBeforeQuit()) { return false }
+        }
+        return true
     }
 
     func open(_ itemID: UUID) async {
@@ -46,7 +58,8 @@ final class EditorCoordinator {
 
         let state = EditorState(item: item, base: base, document: document, readOnly: readOnly, prefs: prefs)
         state.notice = notice
-        let controller = EditorWindowController(state: state)
+        let saver = EditorSaver(state: state, history: history, output: output, prefs: prefs)
+        let controller = EditorWindowController(state: state, saver: saver, output: output)
         controller.onClose = { [weak self] in self?.windows[itemID] = nil }
         windows[itemID] = controller
         controller.bringToFront()

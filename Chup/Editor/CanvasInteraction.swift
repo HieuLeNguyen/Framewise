@@ -237,8 +237,10 @@ extension CanvasView {
             return super.performKeyEquivalent(with: event)
         }
         switch (c, mods.contains(.shift)) {
-        case ("z", false): state.performUndo()
-        case ("z", true): state.performRedo()
+        case ("z", false): commandHandler?(.undo) ?? state.performUndo()
+        case ("z", true): commandHandler?(.redo) ?? state.performRedo()
+        case ("c", false): commandHandler?(.copy)
+        case ("s", false): commandHandler?(.save)
         case ("d", false): duplicateSelection()
         case ("=", _), ("+", _): zoom(by: 1.25)
         case ("-", _): zoom(by: 1 / 1.25)

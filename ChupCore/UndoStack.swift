@@ -22,6 +22,12 @@ public struct UndoStack<State: Equatable & Sendable>: Sendable {
         future.removeAll()
     }
 
+    /// Thay trạng thái hiện tại mà không tạo bước mới (gộp một lần kéo thanh trượt thành một bước).
+    public mutating func replaceCurrent(_ state: State) {
+        current = state
+        future.removeAll()
+    }
+
     public mutating func undo() {
         guard let prev = past.popLast() else { return }
         future.append(current)

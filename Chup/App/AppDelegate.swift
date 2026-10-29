@@ -30,7 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let coordinator = CaptureCoordinator(prefs: prefs, engine: CaptureEngine(), output: output, history: history)
         coordinator.onNeedsPermission = { [weak self] in self?.askForScreenRecording() }
         let quickOverlay = QuickOverlayController(output: output, history: history)
-        let editors = history.map { EditorCoordinator(prefs: prefs, history: $0) }
+        let editors = history.map { EditorCoordinator(prefs: prefs, history: $0, output: output) }
         quickOverlay.onEdit = { id in Task { await editors?.open(id) } }
         coordinator.onCaptured = { [prefs] image, item, result in
             if prefs.openEditorAfterCapture, let item, let editors {
@@ -79,6 +79,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         purgeTimer = Timer.scheduledTimer(withTimeInterval: 24 * 3600, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.purgeHistory() }
         }
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let editors, editors.hasUnsavedChanges else { return .terminateNow }
+        Task {
+            let ok = await editors.confirmQuit()
+            NSApp.reply(toApplicationShouldTerminate: ok)
+        }
+        return .terminateLater
     }
 
     #if DEBUG
