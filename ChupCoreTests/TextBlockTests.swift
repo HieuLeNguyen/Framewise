@@ -92,3 +92,31 @@ final class TextBlockTests: XCTestCase {
         XCTAssertEqual(AnnotationRenderer.contrastingText(on: RGBA(r: 0.05, g: 0.1, b: 0.4, a: 1)), CGColor(gray: 1, alpha: 1))
     }
 }
+
+final class TranslationLayoutTests: XCTestCase {
+    private let canvas = CGSize(width: 1400, height: 760)
+
+    func testSingleLineGrowsRightToFit() {
+        let r = CGRect(x: 80, y: 30, width: 480, height: 70)
+        let out = TranslationLayout.expanded(r, text: "Những thay đổi chưa được lưu", lineHeight: 70, lineCount: 1, others: [], canvas: canvas)
+        XCTAssertEqual(out.minX, r.minX)
+        XCTAssertEqual(out.height, r.height)
+        XCTAssertGreaterThan(out.width, r.width)
+        XCTAssertLessThanOrEqual(out.maxX, canvas.width - 4)
+    }
+
+    func testStopsBeforeNeighbour() {
+        let r = CGRect(x: 80, y: 30, width: 200, height: 40)
+        let neighbour = CGRect(x: 320, y: 25, width: 100, height: 40)
+        let out = TranslationLayout.expanded(r, text: String(repeating: "chữ dài ", count: 10), lineHeight: 40, lineCount: 1,
+                                             others: [neighbour], canvas: canvas)
+        XCTAssertLessThanOrEqual(out.maxX, neighbour.minX - 8)
+    }
+
+    func testFittingTextAndMultiLineUnchanged() {
+        let r = CGRect(x: 80, y: 30, width: 600, height: 40)
+        XCTAssertEqual(TranslationLayout.expanded(r, text: "Lưu", lineHeight: 40, lineCount: 1, others: [], canvas: canvas), r)
+        XCTAssertEqual(TranslationLayout.expanded(r, text: String(repeating: "dài ", count: 50), lineHeight: 40, lineCount: 2,
+                                                  others: [], canvas: canvas), r)
+    }
+}

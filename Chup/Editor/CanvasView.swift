@@ -25,6 +25,8 @@ final class CanvasView: NSView {
     private var layoutKey: String = ""
     /// ⌘Z, ⌘C, ⌘S… chuyển lên cửa sổ.
     var commandHandler: ((EditorCommand) -> Void)?
+    /// Đang nhận chữ/dịch: Esc huỷ dịch thay vì đóng cửa sổ.
+    var isTranslating: (() -> Bool)?
     /// Ô gõ chữ đang mở (Nhiệm vụ 14).
     var textEditor: TextEditorSession?
 

@@ -18,6 +18,8 @@ struct EditorActions {
     var focusCanvas: () -> Void
     var openSettings: () -> Void
     var dragView: () -> NSView
+    var translate: () -> Void
+    var copyText: () -> Void
 }
 
 extension EditorTool {
@@ -58,6 +60,7 @@ extension EditorTool {
 
 struct EditorToolbar: View {
     let state: EditorState
+    let translator: TranslateController
     let actions: EditorActions
 
     var body: some View {
@@ -72,6 +75,8 @@ struct EditorToolbar: View {
                 if tool == .select || tool == .redact { Divider().frame(height: 18).padding(.horizontal, 4) }
             }
             Spacer()
+            translateControl
+            Divider().frame(height: 18).padding(.horizontal, 4)
             Button(action: actions.undo) { Image(systemName: "arrow.uturn.backward").frame(width: 28, height: 28) }
                 .buttonStyle(ToolButtonStyle(selected: false)).disabled(!state.canUndo).help("Hoàn tác (⌘Z)")
             Button(action: actions.redo) { Image(systemName: "arrow.uturn.forward").frame(width: 28, height: 28) }
@@ -83,6 +88,34 @@ struct EditorToolbar: View {
         .padding(.horizontal, 10)
         .frame(height: EditorBarsLayout.toolbarHeight)
         .background(.bar)
+    }
+}
+
+extension EditorToolbar {
+    /// Chưa có bản dịch: nút Dịch. Có rồi: Gốc | Bản dịch + menu dịch lại.
+    @ViewBuilder var translateControl: some View {
+        if translator.hasTranslation {
+            Picker("", selection: Binding(get: { state.document.showTranslation },
+                                          set: { translator.setShowTranslation($0); actions.focusCanvas() })) {
+                Text("Gốc").tag(false)
+                Text("Bản dịch").tag(true)
+            }
+            .pickerStyle(.segmented).labelsHidden().fixedSize()
+            .help("Chuyển Gốc / Bản dịch (⌘T)")
+            Menu {
+                Button("Dịch lại", action: actions.translate)
+                Button("Copy chữ", action: actions.copyText)
+            } label: { Image(systemName: "ellipsis.circle") }
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            .disabled(state.readOnly || translator.isBusy)
+        } else {
+            Button(action: actions.translate) {
+                SwiftUI.Label("Dịch", systemImage: "translate").labelStyle(.titleAndIcon).padding(.horizontal, 8).frame(height: 28)
+            }
+            .buttonStyle(ToolButtonStyle(selected: translator.isBusy))
+            .disabled(state.readOnly || translator.isBusy)
+            .help("Nhận chữ và dịch sang \(Translator.displayName(translator.targetID)) (⌘T)")
+        }
     }
 }
 
@@ -106,6 +139,7 @@ enum EditorBarsLayout {
 
 struct EditorBottomBar: View {
     let state: EditorState
+    let translator: TranslateController
     let actions: EditorActions
     private static let swatches: [RGBA] = [.red, .yellow, .green, .blue, .white]
 
@@ -114,6 +148,13 @@ struct EditorBottomBar: View {
             if let error = state.saveError {
                 SwiftUI.Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red).lineLimit(1)
                 Button("Chọn thư mục khác", action: actions.chooseFolder)
+            } else if translator.isBusy {
+                ProgressView().controlSize(.small)
+                Text(translator.phase == .recognizing ? "Đang nhận chữ…" : "Đang dịch…").foregroundStyle(.secondary)
+                Button("Huỷ") { translator.cancel(); actions.focusCanvas() }
+            } else if let message = translator.message {
+                SwiftUI.Label(message, systemImage: "character.bubble").lineLimit(1)
+                if translator.needsLanguagePack { Button("Quản lý gói ngôn ngữ…") { TranslateController.openLanguageSettings() } }
             } else if state.tool == .crop {
                 cropControls
             } else if state.tool == .select && state.selectedAnnotation == nil {
@@ -122,6 +163,9 @@ struct EditorBottomBar: View {
                 styleControls
             }
             Spacer(minLength: 8)
+            if translator.canCopyText {
+                Button("Copy chữ", action: actions.copyText).help("Copy chữ trong ảnh (⇧⌘C)")
+            }
             DragSourceRepresentable(make: actions.dragView).frame(width: 64, height: 28).help("Kéo ảnh đã sửa ra Finder, Zalo, Xcode…")
             Button("Copy", action: actions.copy).help("Copy ảnh đã sửa (⌘C)")
             if !state.readOnly {

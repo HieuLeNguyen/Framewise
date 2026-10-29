@@ -24,6 +24,17 @@ extension CanvasView {
                 if !parts.contains("open") { finishTextEditing() }
                 continue
             }
+            if head == "E", nums.count >= 2 {
+                // `E x y chữ mới [open]`: nhấp đúp vào khối dịch tại (x, y), thay chữ dịch, kết thúc
+                let p = CGPoint(x: nums[0], y: nums[1])
+                mouse(.leftMouseDown, p, shift: false, clicks: 2) { mouseDown(with: $0) }
+                mouse(.leftMouseUp, p, shift: false, clicks: 2) { mouseUp(with: $0) }
+                textEditor?.view.selectAll(nil)
+                let text = parts.dropFirst(3).filter { $0 != "open" }.joined(separator: " ")
+                textEditor?.view.insertText(text, replacementRange: textEditor?.view.selectedRange() ?? NSRange())
+                if !parts.contains("open") { finishTextEditing() }
+                continue
+            }
             if head == "K" {
                 switch parts.dropFirst().first {
                 case "del": deleteSelection()
@@ -57,11 +68,11 @@ extension CanvasView {
         needsDisplay = true
     }
 
-    private func mouse(_ type: NSEvent.EventType, _ source: CGPoint, shift: Bool, _ handler: (NSEvent) -> Void) {
+    private func mouse(_ type: NSEvent.EventType, _ source: CGPoint, shift: Bool, clicks: Int = 1, _ handler: (NSEvent) -> Void) {
         let location = convert(sourceToView(source), to: nil)
         guard let e = NSEvent.mouseEvent(with: type, location: location, modifierFlags: shift ? [.shift] : [],
                                          timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window?.windowNumber ?? 0,
-                                         context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else { return }
+                                         context: nil, eventNumber: 0, clickCount: clicks, pressure: 1) else { return }
         handler(e)
     }
 }

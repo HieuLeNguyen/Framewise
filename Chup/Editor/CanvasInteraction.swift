@@ -23,8 +23,15 @@ extension CanvasView {
         }
         // Nhấp đúp vào chữ có sẵn (ở mọi công cụ) để sửa; công cụ Chữ bấm trúng chữ cũng sửa.
         if event.clickCount == 2 || tool == .text,
-           let id = AnnotationGeometry.hitTest(p, in: state.document.annotations, scale: sourcePerPoint),
+           let id = AnnotationGeometry.hitTest(p, in: hittableAnnotations, scale: sourcePerPoint),
            let hit = state.document.annotations.first(where: { $0.id == id }), case .text = hit.kind {
+            beginTextEditing(at: p, existing: hit)
+            return
+        }
+        // Nhấp đúp vào khối dịch để sửa chữ dịch.
+        if event.clickCount == 2, state.document.showTranslation,
+           let id = AnnotationGeometry.hitTest(p, in: state.document.annotations.filter(\.isTranslation), scale: sourcePerPoint),
+           let hit = state.document.annotations.first(where: { $0.id == id }) {
             beginTextEditing(at: p, existing: hit)
             return
         }
@@ -104,7 +111,7 @@ extension CanvasView {
             drag = .resizing(original: selected, handle: h)
             excludedID = selected.id
             transient = selected
-        } else if let id = AnnotationGeometry.hitTest(p, in: state.document.annotations, scale: sourcePerPoint),
+        } else if let id = AnnotationGeometry.hitTest(p, in: hittableAnnotations, scale: sourcePerPoint),
                   let hit = state.document.annotations.first(where: { $0.id == id }) {
             state.selection = id
             drag = .moving(original: hit, start: p)
@@ -182,6 +189,11 @@ extension CanvasView {
 
     // MARK: - Bàn phím
 
+    /// Nét bấm chọn được: khối dịch đang ẩn (chế độ Gốc) thì bỏ qua.
+    var hittableAnnotations: [Annotation] {
+        state.document.showTranslation ? state.document.annotations : state.document.annotations.filter { !$0.isTranslation }
+    }
+
     override func keyDown(with event: NSEvent) {
         switch event.keyCode {
         case 49:                                            // Space: giữ để kéo ảnh
@@ -192,6 +204,9 @@ extension CanvasView {
             return
         case 53 where isCropping:                           // Esc: huỷ cắt
             cancelCrop()
+            return
+        case 53 where isTranslating?() == true:             // Esc: huỷ dịch
+            commandHandler?(.cancelTranslation)
             return
         case 53:                                            // Esc
             if case .creating = drag { transient = nil; drag = .none; needsDisplay = true }
@@ -241,6 +256,8 @@ extension CanvasView {
         case ("z", true): commandHandler?(.redo) ?? state.performRedo()
         case ("c", false): commandHandler?(.copy)
         case ("s", false): commandHandler?(.save)
+        case ("t", false): commandHandler?(.toggleTranslation)
+        case ("c", true): commandHandler?(.copyText)
         case ("d", false): duplicateSelection()
         case ("=", _), ("+", _): zoom(by: 1.25)
         case ("-", _): zoom(by: 1 / 1.25)

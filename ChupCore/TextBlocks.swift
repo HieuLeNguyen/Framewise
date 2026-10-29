@@ -87,3 +87,23 @@ public enum TextFit {
         return lo.rounded(.down)
     }
 }
+
+/// Bố trí khối dịch: chữ dịch thường dài hơn bản gốc.
+public enum TranslationLayout {
+    /// Khối một dòng mà chữ dịch không vừa ở cỡ gần bằng bản gốc thì giãn sang phải,
+    /// tối đa tới mép ảnh (chừa 4 px) hoặc trước khối bên cạnh (chừa 8 px). Khối nhiều dòng giữ nguyên.
+    public static func expanded(_ rect: CGRect, text: String, lineHeight: CGFloat, lineCount: Int,
+                                others: [CGRect], canvas: CGSize) -> CGRect {
+        guard lineCount == 1 else { return rect }
+        let target = max(TextFit.minimum, min(TextFit.maximum, lineHeight * 0.85))
+        let need = TextLayout.size(of: text, fontSize: target).width + 2 * TextFit.padding(for: target) + 2
+        guard need > rect.width else { return rect }
+        var limit = canvas.width - 4
+        for o in others where o.minX >= rect.maxX - 1 && o.minY < rect.maxY && o.maxY > rect.minY {
+            limit = min(limit, o.minX - 8)
+        }
+        var out = rect
+        out.size.width = max(rect.width, min(need, limit - rect.minX))
+        return out
+    }
+}

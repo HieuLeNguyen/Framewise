@@ -28,9 +28,11 @@ final class EditorCoordinator {
         return true
     }
 
-    func open(_ itemID: UUID) async {
+    /// Mở trình chỉnh sửa; `translate` thì dịch ngay (dùng lại `lines` nếu đã nhận chữ trước).
+    func open(_ itemID: UUID, translate: Bool = false, lines: [RecognizedLine]? = nil) async {
         if let existing = windows[itemID] {
             existing.bringToFront()
+            if translate { existing.translate(replace: true) }
             return
         }
         // Lấy bản mới nhất của mục (kích thước có thể đã đổi sau lần sửa trước).
@@ -61,12 +63,18 @@ final class EditorCoordinator {
         let state = EditorState(item: item, base: base, document: document, readOnly: readOnly, prefs: prefs)
         state.notice = notice
         let saver = EditorSaver(state: state, history: history, output: output, prefs: prefs)
-        let controller = EditorWindowController(state: state, saver: saver, output: output)
+        let controller = EditorWindowController(state: state, saver: saver, output: output, prefs: prefs)
         controller.onOpenSettings = onOpenSettings
         controller.onClose = { [weak self] in self?.windows[itemID] = nil }
         windows[itemID] = controller
         controller.bringToFront()
+        if translate, !readOnly {
+            controller.translator.cachedLines = lines
+            controller.translate(replace: true)
+        }
     }
+
+    func controller(for id: UUID) -> EditorWindowController? { windows[id] }
 
     #if DEBUG
     func canvas(for id: UUID) -> CanvasView? { windows[id]?.canvas }

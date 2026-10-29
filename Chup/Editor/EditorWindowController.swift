@@ -8,15 +8,17 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
     let state: EditorState
     let canvas: CanvasView
     let saver: EditorSaver
+    let translator: TranslateController
     private let output: OutputService
     var onClose: (() -> Void)?
     var onOpenSettings: (() -> Void)?
     private var closeConfirmed = false
 
-    init(state: EditorState, saver: EditorSaver, output: OutputService) {
+    init(state: EditorState, saver: EditorSaver, output: OutputService, prefs: Preferences) {
         self.state = state
         self.saver = saver
         self.output = output
+        translator = TranslateController(state: state, prefs: prefs)
         canvas = CanvasView(state: state)
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 900, height: 600),
                               styleMask: [.titled, .closable, .miniaturizable, .resizable],
@@ -29,8 +31,8 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
         updateTitle()
 
         let actions = makeActions()
-        let toolbar = NSHostingView(rootView: EditorToolbar(state: state, actions: actions))
-        let bottom = NSHostingView(rootView: EditorBottomBar(state: state, actions: actions))
+        let toolbar = NSHostingView(rootView: EditorToolbar(state: state, translator: translator, actions: actions))
+        let bottom = NSHostingView(rootView: EditorBottomBar(state: state, translator: translator, actions: actions))
         let stack = NSStackView(views: [toolbar, canvas, bottom])
         stack.orientation = .vertical
         stack.spacing = 0
@@ -45,6 +47,9 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
         // NSStackView không tự kéo giãn view con theo chiều ngang.
         for v in [toolbar, canvas, bottom] { v.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true }
         canvas.commandHandler = { [weak self] command in self?.perform(command) }
+        canvas.isTranslating = { [weak self] in self?.translator.isBusy ?? false }
+        // Cầu nối Translation cần nằm trong một cửa sổ đang hiện (hộp thoại tải gói gắn vào cửa sổ này).
+        bottom.addSubview(translator.host.view)
         sizeToImage()
     }
 
@@ -119,7 +124,9 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
                     return NSImage(cgImage: image, size: CGSize(width: image.width, height: image.height))
                 }
                 return v
-            }
+            },
+            translate: { [weak self] in self?.perform(.translate) },
+            copyText: { [weak self] in self?.perform(.copyText) }
         )
     }
 
@@ -132,8 +139,28 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
         case .redo: state.performRedo()
         case .copy: saver.copy()
         case .save: Task { _ = await saver.save(); updateTitle() }
+        case .translate: translate(replace: true)
+        case .toggleTranslation:
+            if translator.hasTranslation { translator.setShowTranslation(!state.document.showTranslation) }
+            else { translate(replace: false) }
+        case .copyText: translator.copyText()
+        case .cancelTranslation: translator.cancel()
         }
         focusCanvas()
+    }
+
+    /// Dịch; đã có bản dịch thì hỏi trước khi thay.
+    func translate(replace: Bool) {
+        guard !translator.isBusy, !state.readOnly else { return }
+        guard translator.hasTranslation, let window else { return translator.start() }
+        let a = NSAlert()
+        a.messageText = "Thay bản dịch hiện có?"
+        a.informativeText = "Các chỗ bạn đã sửa trong bản dịch sẽ mất (hoàn tác được)."
+        a.addButton(withTitle: "Dịch lại")
+        a.addButton(withTitle: "Huỷ")
+        a.beginSheetModal(for: window) { [weak self] response in
+            MainActor.assumeIsolated { if response == .alertFirstButtonReturn { self?.translator.start() } }
+        }
     }
 
     // MARK: - Đóng
@@ -188,9 +215,10 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
+        translator.cancel()
         onClose?()
     }
 }
 
 /// Lệnh bàn phím chuyển từ canvas lên cửa sổ.
-enum EditorCommand { case undo, redo, copy, save }
+enum EditorCommand { case undo, redo, copy, save, translate, toggleTranslation, copyText, cancelTranslation }

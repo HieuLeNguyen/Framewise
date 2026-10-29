@@ -74,14 +74,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Task { await openSelftestEditor() }
         }
         if ProcessInfo.processInfo.environment["CHUP_SELFTEST"] == "settings" { settings?.show() }
-        if ProcessInfo.processInfo.environment["CHUP_SELFTEST"] == "translate-probe" {
-            Task { await TranslateProbe.run() }
+        if ProcessInfo.processInfo.environment["CHUP_SELFTEST"] == "translate" {
+            Task { await openSelftestTranslate() }
         }
         if ProcessInfo.processInfo.environment["CHUP_SELFTEST"] == "stack" {
             Task { await openSelftestStack() }
         }
         // Tự kiểm thử: CHUP_SELFTEST=region|window mở thẳng chế độ chọn sau 1 giây (chỉ bản Debug).
-        if let mode = ProcessInfo.processInfo.environment["CHUP_SELFTEST"], !["editor", "stack", "settings", "translate-probe"].contains(mode) {
+        if let mode = ProcessInfo.processInfo.environment["CHUP_SELFTEST"], !["editor", "stack", "settings", "translate"].contains(mode) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
                 self?.capture(mode == "window" ? .window : .region)
             }
@@ -153,6 +153,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             try? await Task.sleep(for: .milliseconds(500))
             editors.canvas(for: item.id)?.runSelftestScript(script)
         }
+    }
+
+    /// Ảnh mẫu kiểu hộp thoại tiếng Anh (tiêu đề, đoạn 2 dòng, 2 nút) → mở trình chỉnh sửa và dịch.
+    /// CHUP_SELFTEST_TRANSLATE=original chuyển sang "Gốc" sau khi dịch.
+    private func openSelftestTranslate() async {
+        guard let history, let editors,
+              let ctx = CGContext(data: nil, width: 1400, height: 760, bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
+        // Gốc dưới-trái của CGContext: y lớn ở trên.
+        ctx.setFillColor(CGColor(srgbRed: 0.95, green: 0.95, blue: 0.97, alpha: 1)); ctx.fill(CGRect(x: 0, y: 0, width: 1400, height: 760))
+        ctx.setFillColor(CGColor(srgbRed: 0.12, green: 0.32, blue: 0.75, alpha: 1)); ctx.fill(CGRect(x: 0, y: 620, width: 1400, height: 140))
+        func text(_ s: String, _ size: CGFloat, _ x: CGFloat, _ y: CGFloat, white: Bool = false) {
+            ctx.textPosition = CGPoint(x: x, y: y)
+            CTLineDraw(CTLineCreateWithAttributedString(TextLayout.attributed(s, fontSize: size, color: CGColor(gray: white ? 1 : 0.1, alpha: 1))), ctx)
+        }
+        text("Unsaved changes", 64, 80, 665, white: true)
+        text("Do you want to save the changes you made to this", 40, 80, 500)
+        text("document before closing the window?", 40, 80, 448)
+        text("Your changes will be lost if you don't save them.", 32, 80, 330)
+        ctx.setFillColor(CGColor(gray: 0.82, alpha: 1)); ctx.fill(CGRect(x: 80, y: 90, width: 260, height: 90))
+        ctx.setFillColor(CGColor(srgbRed: 0.1, green: 0.5, blue: 0.25, alpha: 1)); ctx.fill(CGRect(x: 1000, y: 90, width: 320, height: 90))
+        text("Cancel", 40, 150, 120)
+        text("Save", 40, 1115, 120, white: true)
+        guard let image = ctx.makeImage(), let item = try? await history.add(image: image, exportedURL: nil) else { return }
+        await editors.open(item.id, translate: true)
+        guard let mode = ProcessInfo.processInfo.environment["CHUP_SELFTEST_TRANSLATE"],
+              let controller = editors.controller(for: item.id) else { return }
+        while controller.translator.isBusy || !controller.translator.hasTranslation { try? await Task.sleep(for: .milliseconds(200)) }
+        if mode == "original" { controller.translator.setShowTranslation(false) }
+        // CHUP_SELFTEST_TRANSLATE=edit: sửa chữ dịch của nút Huỷ và chọn khối tiêu đề.
+        if mode == "edit" { controller.canvas.runSelftestScript("E 200 625 Thôi open") }
     }
     #endif
 
