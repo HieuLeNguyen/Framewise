@@ -15,8 +15,8 @@ Mỗi giai đoạn có spec, kế hoạch và kiểm thử riêng. Tài liệu n
 | Giai đoạn | Nội dung |
 |---|---|
 | **1. Lõi chụp** | Chụp vùng / cửa sổ / toàn màn hình, phím tắt, overlay ảnh thu nhỏ, clipboard + lưu file, lịch sử |
-| 2. Chú thích | Mũi tên, khung, chữ, đánh số, làm mờ, cắt ảnh |
-| 3. Công cụ phụ | OCR bằng Vision (offline), ghim ảnh nổi, chụp cuộn |
+| 2. Trình chỉnh sửa | Mũi tên, khung, chữ, đánh số, che thông tin, cắt và xoay ([spec](2026-10-29-chup-phase2-editor-design.md)) |
+| 3. Công cụ phụ | Chụp cuộn dọc/ngang, OCR bằng Vision (offline), ghim ảnh nổi, thước đo pixel và lấy màu, chụp lại vùng trước |
 | 4. Quay màn hình | MP4 / GIF, âm thanh hệ thống và micro, hiện thao tác chuột và phím |
 
 ### Ngoài phạm vi Giai đoạn 1
