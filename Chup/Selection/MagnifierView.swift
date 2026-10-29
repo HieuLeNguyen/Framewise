@@ -1,10 +1,10 @@
 import AppKit
 
-/// Kính lúp: phóng to 15×15 pixel quanh con trỏ, kèm toạ độ pixel.
+/// Kính lúp: phóng to 31×31 pixel quanh con trỏ, kèm toạ độ pixel.
 /// Là view nhỏ riêng nên di chuột chỉ vẽ lại ô này, không vẽ lại cả màn hình.
 final class MagnifierView: NSView {
-    static let zoom: CGFloat = 8
-    static let pixelsAcross = 15                 // lẻ để có pixel giữa
+    static let zoom: CGFloat = 4
+    static let pixelsAcross = 31                 // lẻ để có pixel giữa; trên Retina ≈ 15 điểm
     static var side: CGFloat { CGFloat(pixelsAcross) * zoom }
     static let labelHeight: CGFloat = 22
     static var viewSize: CGSize { CGSize(width: side, height: side + labelHeight) }
@@ -29,12 +29,12 @@ final class MagnifierView: NSView {
         return CGRect(x: x, y: y, width: n, height: n)
     }
 
+    /// Ảnh, vùng mẫu và pixel luôn đi cùng nhau để ô đánh dấu không lệch khi ảnh mẫu đến trễ.
     func update(pixel: (x: Int, y: Int), image: CGImage?, sampleRect: CGRect) {
+        guard let image else { return }
         self.pixel = pixel
-        if let image {
-            self.image = image
-            self.sampleRect = sampleRect
-        }
+        self.image = image
+        self.sampleRect = sampleRect
         needsDisplay = true
     }
 
@@ -55,12 +55,19 @@ final class MagnifierView: NSView {
         }
         ctx.restoreGState()
 
-        // Ô pixel đang trỏ (đúng vị trí cả khi vùng mẫu bị dịch vì sát mép)
+        // Chữ thập qua pixel đang trỏ (đúng vị trí cả khi vùng mẫu bị dịch vì sát mép)
         let cx = CGFloat(pixel.x) - sampleRect.minX
         let cy = CGFloat(pixel.y) - sampleRect.minY
         let cell = CGRect(x: box.minX + cx * zoom, y: box.maxY - (cy + 1) * zoom, width: zoom, height: zoom)
+        ctx.saveGState()
+        rounded.addClip()
+        NSColor.controlAccentColor.withAlphaComponent(0.35).setFill()
+        CGRect(x: box.minX, y: cell.minY, width: box.width, height: zoom).fill(using: .sourceOver)
+        CGRect(x: cell.minX, y: box.minY, width: zoom, height: box.height).fill(using: .sourceOver)
+        ctx.restoreGState()
         NSColor.white.setStroke()
-        NSBezierPath(rect: cell).stroke()
+        NSBezierPath(rect: cell.insetBy(dx: -0.5, dy: -0.5)).stroke()
+        NSColor.white.setStroke()
         rounded.lineWidth = 2
         rounded.stroke()
 

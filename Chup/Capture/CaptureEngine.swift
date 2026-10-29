@@ -1,5 +1,20 @@
 import AppKit
+import OSLog
 import ScreenCaptureKit
+
+let captureLog = Logger(subsystem: "com.nguyenvanhieu.Chup", category: "capture")
+
+#if DEBUG
+/// Ghi log tự kiểm thử ra tmp/selftest.log trong container (chỉ bản Debug).
+func selftest(_ message: String) {
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent("selftest.log")
+    let line = Data("\(Date().timeIntervalSince1970) \(message)\n".utf8)
+    if let h = try? FileHandle(forWritingTo: url) { h.seekToEndOfFile(); h.write(line); try? h.close() }
+    else { try? line.write(to: url) }
+}
+#else
+@inline(__always) func selftest(_ message: @autoclosure () -> String) {}
+#endif
 
 enum CaptureError: LocalizedError {
     case noPermission, displayNotFound, windowNotFound
@@ -62,7 +77,11 @@ final class CaptureEngine {
         config.height = Int(pixelRect.height)
         config.showsCursor = false
         config.captureResolution = .best
-        return try await SCScreenshotManager.captureImage(contentFilter: filter(display, content), configuration: config)
+        let image = try await SCScreenshotManager.captureImage(contentFilter: filter(display, content), configuration: config)
+        #if DEBUG
+        selftest("sample display=\(target.displayID) px=\(pixelRect.debugDescription) src=\(config.sourceRect.debugDescription) img=\(image.width)x\(image.height)")
+        #endif
+        return image
     }
 
     func captureWindow(_ window: SCWindow, shadow: Bool) async throws -> CGImage {
@@ -82,10 +101,14 @@ final class CaptureEngine {
         return try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
     }
 
-    /// Loại trừ theo ứng dụng để cả các cửa sổ Chụp tạo sau (lớp phủ, kính lúp) cũng không lọt vào ảnh.
+    /// Loại trừ mọi cửa sổ của Chụp (lớp phủ, kính lúp, menu) theo số hiệu cửa sổ của chính tiến trình,
+    /// không phụ thuộc vào việc ScreenCaptureKit có liệt kê app trong `applications` hay không.
     private func filter(_ display: SCDisplay, _ content: SCShareableContent) -> SCContentFilter {
-        let own = content.applications.filter { $0.bundleIdentifier == Bundle.main.bundleIdentifier }
-        return SCContentFilter(display: display, excludingApplications: own, exceptingWindows: [])
+        let ownIDs = Set(NSApp.windows.compactMap { CGWindowID(exactly: $0.windowNumber) })   // cửa sổ chưa hiện có số âm
+        let pid = ProcessInfo.processInfo.processIdentifier
+        let own = content.windows.filter { ownIDs.contains($0.windowID) || $0.owningApplication?.processID == pid }
+        captureLog.debug("loại trừ \(own.count) cửa sổ của Chụp (đang mở \(ownIDs.count))")
+        return SCContentFilter(display: display, excludingWindows: own)
     }
 
     private func capture(display: SCDisplay, scale: CGFloat, content: SCShareableContent) async throws -> CGImage {

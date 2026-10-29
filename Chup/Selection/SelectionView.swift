@@ -122,9 +122,8 @@ final class SelectionView: NSView {
             if let frozen = target.frozenImage {
                 let rect = MagnifierView.sampleRect(around: px.x, px.y, in: target.pixelSize)
                 magnifier.update(pixel: px, image: frozen.cropping(to: rect), sampleRect: rect)
-            } else {
-                magnifier.update(pixel: px, image: nil, sampleRect: .zero)   // ảnh sống đến sau, xem SelectionController
-            }
+            }   // chế độ sống: ảnh mẫu đến sau, xem SelectionController.requestSample
+
         } else {
             magnifier.isHidden = true
         }
@@ -139,6 +138,7 @@ final class SelectionView: NSView {
         guard let controller else { return }
         switch controller.mode {
         case .region:
+            selftest("mouseDown")
             dragStart = convert(event.locationInWindow, from: nil)
             selection = nil
         case .window:
@@ -153,6 +153,7 @@ final class SelectionView: NSView {
     }
 
     override func mouseUp(with event: NSEvent) {
+        selftest("mouseUp start=\(String(describing: self.dragStart))")
         guard controller?.mode == .region, let dragStart else { return }
         let rect = Geometry.rect(from: dragStart, to: convert(event.locationInWindow, from: nil))
         self.dragStart = nil

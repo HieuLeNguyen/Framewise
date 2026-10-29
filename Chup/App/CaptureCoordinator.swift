@@ -10,7 +10,7 @@ final class CaptureCoordinator {
     private let engine: CaptureEngine
     private let output: OutputService
     private let history: HistoryStore?
-    private let selection = SelectionController()
+    let selection = SelectionController()
     private var isCapturing = false
 
     /// Gọi khi chưa có quyền Ghi màn hình (Hướng dẫn lần đầu sẽ thay thế ở Nhiệm vụ 17).
@@ -58,14 +58,19 @@ final class CaptureCoordinator {
         let targets = try await engine.displayTargets(freeze: prefs.freezeScreen)
         let windows = try await WindowCatalog.windows()
         let engine = self.engine
+        selftest("selection start")
         let result = await selection.run(targets: targets, windows: windows, startInWindowMode: startInWindowMode,
                                          sampler: { target, rect in try? await engine.sample(target, pixelRect: rect) })
+        selftest("selection result \(result)")
         switch result {
         case let .region(target, pixelRect):
             // Chế độ sống: chụp ngay sau khi thả chuột; lớp phủ của Chụp bị loại khỏi ảnh.
             if let frozen = target.frozenImage { return frozen.cropping(to: pixelRect) }
+            // orderOut chỉ xin WindowServer gỡ lớp phủ; chờ vài khung hình để nó thật sự biến mất.
+            try await Task.sleep(for: .milliseconds(80))
             return try await engine.captureDisplay(target.displayID).cropping(to: pixelRect)
         case let .window(window):
+            try await Task.sleep(for: .milliseconds(80))
             return try await engine.captureWindow(window, shadow: prefs.windowShadow)
         case .cancelled:
             return nil
@@ -82,6 +87,7 @@ final class CaptureCoordinator {
     }
 
     private func showError(_ title: String, _ error: Error) {
+        selftest("error \(title): \(error)")
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = title

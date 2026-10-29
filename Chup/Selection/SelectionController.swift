@@ -100,6 +100,23 @@ final class SelectionController {
         continuation.resume(returning: result)
     }
 
+    #if DEBUG
+    /// Tự kiểm thử: đưa chuỗi sự kiện kéo chuột (toạ độ Cocoa toàn cục) vào lớp phủ tương ứng.
+    func selftestDrag(from a: CGPoint, to b: CGPoint) {
+        guard let window = overlays.first(where: { $0.frame.contains(a) }) else { return selftest("drag: không có lớp phủ") }
+        func send(_ type: NSEvent.EventType, _ p: CGPoint) {
+            let local = CGPoint(x: p.x - window.frame.minX, y: p.y - window.frame.minY)
+            if let e = NSEvent.mouseEvent(with: type, location: local, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                          windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) {
+                window.sendEvent(e)
+            }
+        }
+        send(.leftMouseDown, a)
+        for i in 1...10 { send(.leftMouseDragged, CGPoint(x: a.x + (b.x - a.x) * CGFloat(i) / 10, y: a.y + (b.y - a.y) * CGFloat(i) / 10)) }
+        send(.leftMouseUp, b)
+    }
+    #endif
+
     // MARK: - Kính lúp sống
 
     private func requestSample() {
@@ -115,10 +132,8 @@ final class SelectionController {
             let image = await sampler(view.target, rect)
             isSampling = false
             guard continuation != nil else { return }
-            // Con trỏ có thể đã đi tiếp; vẫn hiện ảnh mẫu gần nhất, ô đánh dấu theo pixel hiện tại.
-            if let mouse = view.localMouse {
-                view.magnifier.update(pixel: view.pixel(at: mouse), image: image, sampleRect: rect)
-            }
+            // Ô đánh dấu theo đúng pixel đã lấy mẫu; con trỏ đi tiếp thì lượt mẫu sau sẽ đuổi kịp.
+            view.magnifier.update(pixel: px, image: image, sampleRect: rect)
             if needsSample { requestSample() }
         }
     }

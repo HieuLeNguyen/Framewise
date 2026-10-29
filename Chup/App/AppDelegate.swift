@@ -35,6 +35,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         purgeHistory()
+        #if DEBUG
+        // Tự kiểm thử: CHUP_SELFTEST=region|window mở thẳng chế độ chọn sau 1 giây (chỉ bản Debug).
+        if let mode = ProcessInfo.processInfo.environment["CHUP_SELFTEST"] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+                self?.capture(mode == "window" ? .window : .region)
+            }
+            // CHUP_SELFTEST_DRAG="x,y,dx,dy" (Cocoa toàn cục): tự kéo chọn vùng sau 2,5 giây.
+            if let v = ProcessInfo.processInfo.environment["CHUP_SELFTEST_DRAG"]?.split(separator: ",").compactMap({ Double($0) }),
+               v.count == 4 {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in
+                    self?.coordinator?.selection.selftestDrag(from: CGPoint(x: v[0], y: v[1]), to: CGPoint(x: v[0] + v[2], y: v[1] + v[3]))
+                }
+            }
+        }
+        #endif
         purgeTimer = Timer.scheduledTimer(withTimeInterval: 24 * 3600, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.purgeHistory() }
         }
