@@ -163,7 +163,7 @@ extension EditorTool {
         case .text: .text
         case .counter: .counter
         case .redact: .redact
-        case .unknown: nil
+        case .translation, .unknown: nil
         }
     }
 }

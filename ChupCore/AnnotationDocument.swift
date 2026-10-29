@@ -21,6 +21,8 @@ public struct AnnotationDocument: Codable, Equatable, Sendable {
     public var flipH = false
     public var flipV = false
     public var annotations: [Annotation] = []
+    /// Nút gạt Gốc | Bản dịch: `false` thì ẩn mọi khối dịch (cả khi xuất ảnh).
+    public var showTranslation = true
 
     public init(historyID: UUID, canvasSize: CGSize) {
         self.historyID = historyID
@@ -48,7 +50,7 @@ public struct AnnotationDocument: Codable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case version, historyID, canvasSize, crop, rotation, flipH, flipV, annotations
+        case version, historyID, canvasSize, crop, rotation, flipH, flipV, annotations, showTranslation
     }
 
     public init(from decoder: Decoder) throws {
@@ -66,6 +68,7 @@ public struct AnnotationDocument: Codable, Equatable, Sendable {
         flipH = try c.decodeIfPresent(Bool.self, forKey: .flipH) ?? false
         flipV = try c.decodeIfPresent(Bool.self, forKey: .flipV) ?? false
         annotations = try c.decodeIfPresent([Annotation].self, forKey: .annotations) ?? []
+        showTranslation = try c.decodeIfPresent(Bool.self, forKey: .showTranslation) ?? true
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -82,5 +85,6 @@ public struct AnnotationDocument: Codable, Equatable, Sendable {
         try c.encode(flipH, forKey: .flipH)
         try c.encode(flipV, forKey: .flipV)
         try c.encode(annotations, forKey: .annotations)
+        try c.encode(showTranslation, forKey: .showTranslation)
     }
 }

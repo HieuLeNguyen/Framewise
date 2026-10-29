@@ -12,14 +12,19 @@ extension AnnotationGeometry {
         case let .arrow(from, to), let .line(from, to):
             return [.start: from, .end: to]
         case let .rect(r), let .ellipse(r), let .redact(r):
-            let r = r.standardized
-            return [.topLeft: CGPoint(x: r.minX, y: r.minY), .top: CGPoint(x: r.midX, y: r.minY),
-                    .topRight: CGPoint(x: r.maxX, y: r.minY), .right: CGPoint(x: r.maxX, y: r.midY),
-                    .bottomRight: CGPoint(x: r.maxX, y: r.maxY), .bottom: CGPoint(x: r.midX, y: r.maxY),
-                    .bottomLeft: CGPoint(x: r.minX, y: r.maxY), .left: CGPoint(x: r.minX, y: r.midY)]
+            return frameHandles(r.standardized)
+        case let .translation(b):
+            return frameHandles(b.rect.standardized)
         default:
             return [:]
         }
+    }
+
+    private static func frameHandles(_ r: CGRect) -> [Handle: CGPoint] {
+        [.topLeft: CGPoint(x: r.minX, y: r.minY), .top: CGPoint(x: r.midX, y: r.minY),
+                    .topRight: CGPoint(x: r.maxX, y: r.minY), .right: CGPoint(x: r.maxX, y: r.midY),
+                    .bottomRight: CGPoint(x: r.maxX, y: r.maxY), .bottom: CGPoint(x: r.midX, y: r.maxY),
+                    .bottomLeft: CGPoint(x: r.minX, y: r.maxY), .left: CGPoint(x: r.minX, y: r.midY)]
     }
 
     /// Kéo một tay nắm tới `p`. `constrain` (giữ ⇧): góc 45° cho đoạn thẳng, giữ tỉ lệ cho góc khung.
@@ -35,6 +40,7 @@ extension AnnotationGeometry {
         case let .rect(r): out.kind = .rect(resized(r, handle, p, constrain))
         case let .ellipse(r): out.kind = .ellipse(resized(r, handle, p, constrain))
         case let .redact(r): out.kind = .redact(resized(r, handle, p, constrain))
+        case var .translation(b): b.rect = resized(b.rect, handle, p, constrain); out.kind = .translation(b)
         default: break
         }
         return out
@@ -86,6 +92,7 @@ extension AnnotationGeometry {
         case let .highlight(ps): out.kind = .highlight(ps.map(m))
         case let .text(origin, s): out.kind = .text(origin: m(origin), string: s)
         case let .counter(c, n): out.kind = .counter(center: m(c), number: n)
+        case var .translation(b): b.rect = b.rect.offsetBy(dx: d.dx, dy: d.dy); out.kind = .translation(b)
         case .unknown: break
         }
         return out

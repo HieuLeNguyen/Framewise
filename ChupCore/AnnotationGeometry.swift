@@ -29,6 +29,8 @@ public enum AnnotationGeometry {
             return CGRect(x: center.x - d / 2, y: center.y - d / 2, width: d, height: d)
         case let .redact(r):
             return r.standardized
+        case let .translation(b):
+            return b.rect.standardized
         case .unknown:
             return .null
         }
@@ -70,6 +72,8 @@ public enum AnnotationGeometry {
             return hypot(p.x - center.x, p.y - center.y) <= counterDiameter(fontSize: a.style.fontSize) / 2 + 2 * scale
         case let .redact(r):
             return r.standardized.contains(p)
+        case let .translation(b):
+            return b.rect.standardized.contains(p)
         case .unknown:
             return false
         }

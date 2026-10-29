@@ -17,6 +17,7 @@ public final class Preferences: @unchecked Sendable {
         static let freezeScreen = "freezeScreen"
         static let openEditorAfterCapture = "openEditorAfterCapture", annotationShadow = "annotationShadow"
         static let afterCapture = "afterCapture", overlayPosition = "overlayPosition", overlayAutoHide = "overlayAutoHide"
+        static let translateTarget = "translateTarget", autoTranslate = "autoTranslate"
         static func style(_ tool: EditorTool) -> String { "style.\(tool.rawValue)" }
     }
     private let defaults: UserDefaults
@@ -29,6 +30,7 @@ public final class Preferences: @unchecked Sendable {
             Key.onboarding: false, Key.freezeScreen: false,
             Key.openEditorAfterCapture: false, Key.annotationShadow: true,
             Key.overlayPosition: OverlayPosition.bottomLeft.rawValue, Key.overlayAutoHide: 6,
+            Key.autoTranslate: false,
         ])
     }
 
@@ -63,6 +65,31 @@ public final class Preferences: @unchecked Sendable {
     }
     /// Số giây trước khi chồng thẻ tự ẩn; 0 = không tự ẩn.
     public var overlayAutoHide: Int { get { defaults.integer(forKey: Key.overlayAutoHide) } set { defaults.set(newValue, forKey: Key.overlayAutoHide) } }
+    /// Ngôn ngữ đích khi dịch (mã BCP-47). Chưa đặt thì theo ngôn ngữ hệ thống.
+    public var translateTarget: String {
+        get { defaults.string(forKey: Key.translateTarget)
+              ?? Self.defaultTranslateTarget(preferred: Locale.preferredLanguages, supported: Self.commonTranslateTargets) }
+        set { defaults.set(newValue, forKey: Key.translateTarget) }
+    }
+    /// Chụp xong tự nhận chữ, có chữ tiếng khác thì mở trình chỉnh sửa và dịch.
+    public var autoTranslate: Bool { get { defaults.bool(forKey: Key.autoTranslate) } set { defaults.set(newValue, forKey: Key.autoTranslate) } }
+
+    /// Ngôn ngữ Translation hỗ trợ (macOS 26); chỉ dùng để chọn mặc định, danh sách thật lấy lúc chạy.
+    public static let commonTranslateTargets = ["ar", "de", "en", "es", "fr", "hi", "id", "it", "ja", "ko", "ms", "nl",
+                                                "pl", "pt", "ru", "sv", "th", "tr", "uk", "vi", "zh", "zh-TW"]
+
+    /// Ngôn ngữ ưu tiên đầu tiên có trong `supported` (khớp nguyên mã, rồi ngôn ngữ-vùng, rồi ngôn ngữ); không có thì `vi`.
+    public static func defaultTranslateTarget(preferred: [String], supported: [String]) -> String {
+        for id in preferred {
+            let parts = Locale.Language(identifier: id)
+            let code = parts.languageCode?.identifier ?? id
+            let region = parts.region?.identifier
+            let candidates = [id, region.map { "\(code)-\($0)" }, code].compactMap { $0 }
+            if let hit = candidates.first(where: supported.contains) { return hit }
+        }
+        return "vi"
+    }
+
     /// Bóng đổ nhẹ cho mũi tên, khung, chữ.
     public var annotationShadow: Bool { get { defaults.bool(forKey: Key.annotationShadow) } set { defaults.set(newValue, forKey: Key.annotationShadow) } }
 

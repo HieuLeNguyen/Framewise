@@ -64,6 +64,29 @@ public struct AnnotationStyle: Codable, Hashable, Sendable {
     }
 }
 
+/// Một đoạn chữ đã dịch đè lên ảnh. `rect` theo pixel ảnh gốc, gốc trên-trái.
+public struct TranslationBlock: Hashable, Sendable {
+    public var rect: CGRect
+    public var original: String
+    public var translated: String
+    public var background: RGBA
+    public var foreground: RGBA
+
+    /// `foreground` mặc định đen hoặc trắng, tương phản với nền.
+    public init(rect: CGRect, original: String, translated: String, background: RGBA, foreground: RGBA? = nil) {
+        self.rect = rect
+        self.original = original
+        self.translated = translated
+        self.background = background
+        self.foreground = foreground ?? (background.luminance > 0.6 ? .black : .white)
+    }
+}
+
+extension RGBA {
+    /// Độ sáng tương đối (hệ số Rec. 709).
+    public var luminance: Double { 0.2126 * r + 0.7152 * g + 0.0722 * b }
+}
+
 /// Một nét vẽ. Toạ độ theo pixel của ảnh gốc, gốc trên-trái.
 public struct Annotation: Hashable, Sendable, Identifiable {
     public enum Kind: Hashable, Sendable {
@@ -76,6 +99,7 @@ public struct Annotation: Hashable, Sendable, Identifiable {
         case text(origin: CGPoint, string: String)      // origin = góc trên-trái ô chữ
         case counter(center: CGPoint, number: Int)
         case redact(CGRect)
+        case translation(TranslationBlock)
         case unknown(JSONValue)                          // loại từ phiên bản sau: giữ nguyên dạng thô
     }
 
@@ -95,6 +119,7 @@ public struct Annotation: Hashable, Sendable, Identifiable {
 extension Annotation: Codable {
     private enum Key: String, CodingKey {
         case type, id, style, from, to, rect, points, origin, string, center, number
+        case original, translated, background, foreground
     }
 
     public init(from decoder: Decoder) throws {
@@ -115,6 +140,12 @@ extension Annotation: Codable {
         case "text": kind = .text(origin: try point(.origin), string: try c.decode(String.self, forKey: .string))
         case "counter": kind = .counter(center: try point(.center), number: try c.decode(Int.self, forKey: .number))
         case "redact": kind = .redact(try rect())
+        case "translation":
+            kind = .translation(TranslationBlock(
+                rect: try rect(), original: try c.decode(String.self, forKey: .original),
+                translated: try c.decode(String.self, forKey: .translated),
+                background: try c.decode(RGBA.self, forKey: .background),
+                foreground: try c.decodeIfPresent(RGBA.self, forKey: .foreground)))
         default:
             style = AnnotationStyle()
             kind = .unknown(try JSONValue(from: decoder))
@@ -149,6 +180,10 @@ extension Annotation: Codable {
         case let .counter(center, number):
             try c.encode("counter", forKey: .type); try put(center, .center); try c.encode(number, forKey: .number)
         case let .redact(r): try c.encode("redact", forKey: .type); try put(r)
+        case let .translation(b):
+            try c.encode("translation", forKey: .type); try put(b.rect)
+            try c.encode(b.original, forKey: .original); try c.encode(b.translated, forKey: .translated)
+            try c.encode(b.background, forKey: .background); try c.encode(b.foreground, forKey: .foreground)
         case .unknown: break
         }
     }

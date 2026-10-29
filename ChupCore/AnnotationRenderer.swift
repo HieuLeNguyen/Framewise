@@ -72,7 +72,7 @@ public final class AnnotationRenderer: @unchecked Sendable {
             drawText(string, origin: origin, style: s, ctx: ctx)
         case let .counter(center, number):
             drawCounter(number, center: center, style: s, ctx: ctx)
-        case .redact, .unknown:
+        case .redact, .translation, .unknown:
             break
         }
     }
@@ -185,8 +185,7 @@ public final class AnnotationRenderer: @unchecked Sendable {
     }
 
     public static func contrastingText(on c: RGBA) -> CGColor {
-        let luminance = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
-        return luminance > 0.6 ? CGColor(gray: 0, alpha: 1) : CGColor(gray: 1, alpha: 1)
+        c.luminance > 0.6 ? CGColor(gray: 0, alpha: 1) : CGColor(gray: 1, alpha: 1)
     }
 
     // MARK: - Context
