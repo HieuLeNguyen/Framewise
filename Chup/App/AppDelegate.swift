@@ -98,6 +98,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         CTLineDraw(line, ctx)
         guard let image = ctx.makeImage(), let item = try? await history.add(image: image, exportedURL: nil) else { return }
         await editors.open(item.id)
+        if let script = ProcessInfo.processInfo.environment["CHUP_SELFTEST_EDITOR_SCRIPT"] {
+            try? await Task.sleep(for: .milliseconds(500))
+            editors.canvas(for: item.id)?.runSelftestScript(script)
+        }
     }
     #endif
 

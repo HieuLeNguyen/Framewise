@@ -52,6 +52,10 @@ final class EditorCoordinator {
         controller.bringToFront()
     }
 
+    #if DEBUG
+    func canvas(for id: UUID) -> CanvasView? { windows[id]?.canvas }
+    #endif
+
     private func alert(_ title: String, _ message: String) {
         let a = NSAlert()
         a.messageText = title
