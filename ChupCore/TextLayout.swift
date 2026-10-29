@@ -24,4 +24,13 @@ public enum TextLayout {
                                                                     height: CGFloat.greatestFiniteMagnitude), nil)
         return CGSize(width: ceil(s.width), height: ceil(s.height))
     }
+
+    /// Kích thước khi xuống dòng theo bề rộng `maxWidth`.
+    public static func size(of string: String, fontSize: CGFloat, maxWidth: CGFloat) -> CGSize {
+        let text = string.isEmpty ? " " : string
+        let setter = CTFramesetterCreateWithAttributedString(attributed(text, fontSize: fontSize, color: CGColor(gray: 0, alpha: 1)))
+        let s = CTFramesetterSuggestFrameSizeWithConstraints(setter, CFRange(location: 0, length: 0), nil,
+                                                             CGSize(width: max(maxWidth, 1), height: CGFloat.greatestFiniteMagnitude), nil)
+        return CGSize(width: ceil(s.width), height: ceil(s.height))
+    }
 }

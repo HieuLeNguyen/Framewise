@@ -1,12 +1,6 @@
 import CoreGraphics
+import ChupCore
 import Vision
-
-/// Một dòng chữ nhận được; `rect` là pixel ảnh gốc, gốc trên-trái.
-struct RecognizedLine: Sendable, Equatable {
-    var text: String
-    var rect: CGRect
-    var confidence: Double
-}
 
 /// Nhận chữ trên máy bằng Vision.
 enum TextRecognizer {
