@@ -12,6 +12,8 @@ public final class Preferences: @unchecked Sendable {
         static let windowShadow = "windowShadow", playSound = "playSound", retention = "retentionDays"
         static let saveFolderBookmark = "saveFolderBookmark", onboarding = "hasCompletedOnboarding"
         static let freezeScreen = "freezeScreen"
+        static let openEditorAfterCapture = "openEditorAfterCapture", annotationShadow = "annotationShadow"
+        static func style(_ tool: EditorTool) -> String { "style.\(tool.rawValue)" }
     }
     private let defaults: UserDefaults
 
@@ -21,6 +23,7 @@ public final class Preferences: @unchecked Sendable {
             Key.format: ImageFormat.png.rawValue, Key.autoSave: true, Key.copyToClipboard: true,
             Key.windowShadow: true, Key.playSound: true, Key.retention: RetentionPolicy.days30.rawValue,
             Key.onboarding: false, Key.freezeScreen: false,
+            Key.openEditorAfterCapture: false, Key.annotationShadow: true,
         ])
     }
 
@@ -39,5 +42,21 @@ public final class Preferences: @unchecked Sendable {
     public var saveFolderBookmark: Data? { get { defaults.data(forKey: Key.saveFolderBookmark) } set { defaults.set(newValue, forKey: Key.saveFolderBookmark) } }
     /// Đóng băng màn hình khi chọn vùng. Mặc định tắt để video/animation vẫn chạy trong lúc chọn.
     public var freezeScreen: Bool { get { defaults.bool(forKey: Key.freezeScreen) } set { defaults.set(newValue, forKey: Key.freezeScreen) } }
+    /// Chụp xong mở thẳng trình chỉnh sửa thay vì hiện thẻ ở góc.
+    public var openEditorAfterCapture: Bool { get { defaults.bool(forKey: Key.openEditorAfterCapture) } set { defaults.set(newValue, forKey: Key.openEditorAfterCapture) } }
+    /// Bóng đổ nhẹ cho mũi tên, khung, chữ.
+    public var annotationShadow: Bool { get { defaults.bool(forKey: Key.annotationShadow) } set { defaults.set(newValue, forKey: Key.annotationShadow) } }
+
+    /// Kiểu nét dùng lần cuối của một công cụ; chưa có hoặc dữ liệu hỏng thì dùng mặc định.
+    public func style(for tool: EditorTool) -> AnnotationStyle {
+        guard let data = defaults.data(forKey: Key.style(tool)),
+              let style = try? JSONDecoder().decode(AnnotationStyle.self, from: data) else { return tool.defaultStyle }
+        return style
+    }
+
+    public func setStyle(_ style: AnnotationStyle, for tool: EditorTool) {
+        defaults.set(try? JSONEncoder().encode(style), forKey: Key.style(tool))
+    }
+
     public var hasCompletedOnboarding: Bool { get { defaults.bool(forKey: Key.onboarding) } set { defaults.set(newValue, forKey: Key.onboarding) } }
 }

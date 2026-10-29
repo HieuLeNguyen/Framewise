@@ -61,3 +61,45 @@ final class PreferencesTests: XCTestCase {
         XCTAssertNil(RetentionPolicy.forever.interval)
     }
 }
+
+final class EditorPreferencesTests: XCTestCase {
+    private var suiteName = ""
+    private var defaults: UserDefaults!
+
+    override func setUp() {
+        suiteName = "ChupEditorTests.\(UUID())"
+        defaults = UserDefaults(suiteName: suiteName)
+    }
+
+    override func tearDown() {
+        defaults.removePersistentDomain(forName: suiteName)
+    }
+
+    func testDefaults() {
+        let p = Preferences(defaults: defaults)
+        XCTAssertFalse(p.openEditorAfterCapture)
+        XCTAssertTrue(p.annotationShadow)
+        XCTAssertEqual(p.style(for: .highlight), EditorTool.highlight.defaultStyle)
+    }
+
+    func testRoundTrip() {
+        let p = Preferences(defaults: defaults)
+        p.openEditorAfterCapture = true
+        p.annotationShadow = false
+        var s = EditorTool.arrow.defaultStyle
+        s.color = .green
+        s.width = 12
+        p.setStyle(s, for: .arrow)
+
+        let q = Preferences(defaults: defaults)
+        XCTAssertTrue(q.openEditorAfterCapture)
+        XCTAssertFalse(q.annotationShadow)
+        XCTAssertEqual(q.style(for: .arrow), s)
+        XCTAssertEqual(q.style(for: .rect), EditorTool.rect.defaultStyle)
+    }
+
+    func testGarbageStyleFallsBackToDefault() {
+        defaults.set(Data("rác".utf8), forKey: "style.arrow")
+        XCTAssertEqual(Preferences(defaults: defaults).style(for: .arrow), EditorTool.arrow.defaultStyle)
+    }
+}
