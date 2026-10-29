@@ -1,0 +1,60 @@
+import AppKit
+import ChupCore
+
+struct OutputResult {
+    let fileURL: URL?
+    let error: Error?
+}
+
+/// Đưa ảnh chụp ra ngoài: clipboard, file trên đĩa và âm thanh chụp.
+@MainActor
+final class OutputService {
+    private let prefs: Preferences
+    let folders: FolderAccess
+    private static let soundPath =
+        "/System/Library/Components/CoreAudio.component/Contents/SharedSupport/SystemSounds/system/Screen Capture.aif"
+
+    init(prefs: Preferences, folders: FolderAccess) {
+        self.prefs = prefs
+        self.folders = folders
+    }
+
+    /// Không ném lỗi: lỗi ghi file được trả trong `OutputResult.error`.
+    func deliver(_ image: CGImage) async -> OutputResult {
+        if prefs.playSound {
+            NSSound(contentsOfFile: Self.soundPath, byReference: true)?.play()
+        }
+        if prefs.copyToClipboard {
+            copyToClipboard(image)
+        }
+        guard prefs.autoSave else { return OutputResult(fileURL: nil, error: nil) }
+
+        let format = prefs.format
+        let base = FileNamer.baseName(for: Date())
+        do {
+            let url = try await folders.withAccess { folder in
+                let url = FileNamer.uniqueURL(in: folder, base: base, ext: format.fileExtension)
+                // Mã hoá và ghi ngoài luồng chính để không làm giật giao diện với ảnh 5K.
+                try await Task.detached(priority: .userInitiated) {
+                    try ImageEncoder.data(from: image, format: format).write(to: url, options: .atomic)
+                }.value
+                return url
+            }
+            return OutputResult(fileURL: url, error: nil)
+        } catch {
+            return OutputResult(fileURL: nil, error: error)
+        }
+    }
+
+    func copyToClipboard(_ image: CGImage) {
+        let pb = NSPasteboard.general
+        pb.clearContents()
+        if let png = try? ImageEncoder.data(from: image, format: .png) {
+            pb.setData(png, forType: .png)
+        }
+        let size = NSSize(width: image.width, height: image.height)
+        if let tiff = NSImage(cgImage: image, size: size).tiffRepresentation {
+            pb.setData(tiff, forType: .tiff)
+        }
+    }
+}
