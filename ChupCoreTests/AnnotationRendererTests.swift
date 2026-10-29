@@ -92,4 +92,40 @@ final class AnnotationRendererTests: XCTestCase {
         // Nền chữ đặc màu đỏ ngay góc ô chữ
         XCTAssertTrue(T.isRed(T.pixel(out, 52, 52)))
     }
+
+    // MARK: - Khối dịch
+
+    private func translation(_ rect: CGRect, bg: RGBA = RGBA(r: 1, g: 1, b: 0, a: 1)) -> Annotation {
+        Annotation(kind: .translation(TranslationBlock(rect: rect, original: "Hello", translated: "Xin chào",
+                                                       background: bg, lineHeight: 40)), style: AnnotationStyle())
+    }
+
+    func testTranslationCoversOriginal() throws {
+        let out = try XCTUnwrap(renderer.render(doc([translation(CGRect(x: 50, y: 50, width: 300, height: 60))]), base: base))
+        let p = T.pixel(out, 52, 107)                 // góc dưới-trái trong ô: chỉ có nền
+        XCTAssertEqual(p.r, 255, accuracy: 2); XCTAssertEqual(p.g, 255, accuracy: 2); XCTAssertEqual(p.b, 0, accuracy: 2)
+        XCTAssertEqual(T.pixel(out, 20, 20).r, T.pixel(base, 20, 20).r)   // ngoài ô giữ nguyên
+        // Có chữ (pixel tối) bên trong ô.
+        let dark = (50..<350).contains { x in (50..<110).contains { y in T.pixel(out, x, y).r < 80 } }
+        XCTAssertTrue(dark)
+    }
+
+    func testHiddenTranslationMatchesNoBlock() throws {
+        var d = doc([translation(CGRect(x: 50, y: 50, width: 300, height: 60))])
+        d.showTranslation = false
+        let hidden = try XCTUnwrap(renderer.render(d, base: base))
+        let plain = try XCTUnwrap(renderer.render(doc([]), base: base))
+        XCTAssertEqual(T.pixel(hidden, 100, 80).r, T.pixel(plain, 100, 80).r)
+        XCTAssertEqual(T.pixel(hidden, 52, 107).b, T.pixel(plain, 52, 107).b)
+    }
+
+    func testAnnotationAfterTranslationDrawsOnTop() throws {
+        var red = style(filled: true)
+        red.color = .red
+        let out = try XCTUnwrap(renderer.render(doc([translation(CGRect(x: 50, y: 50, width: 300, height: 60)),
+                                                     Annotation(kind: .rect(CGRect(x: 40, y: 90, width: 30, height: 30)), style: red)]),
+                                                base: base))
+        XCTAssertGreaterThan(T.pixel(out, 55, 105).r, 200)
+        XCTAssertLessThan(T.pixel(out, 55, 105).g, 100)
+    }
 }

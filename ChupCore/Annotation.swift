@@ -71,14 +71,18 @@ public struct TranslationBlock: Hashable, Sendable {
     public var translated: String
     public var background: RGBA
     public var foreground: RGBA
+    /// Chiều cao dòng chữ gốc (pixel), giới hạn cỡ chữ dịch để không to hơn bản gốc.
+    public var lineHeight: Double
 
-    /// `foreground` mặc định đen hoặc trắng, tương phản với nền.
-    public init(rect: CGRect, original: String, translated: String, background: RGBA, foreground: RGBA? = nil) {
+    /// `foreground` mặc định đen hoặc trắng, tương phản với nền; `lineHeight` mặc định bằng chiều cao khung.
+    public init(rect: CGRect, original: String, translated: String, background: RGBA, foreground: RGBA? = nil,
+                lineHeight: Double? = nil) {
         self.rect = rect
         self.original = original
         self.translated = translated
         self.background = background
         self.foreground = foreground ?? (background.luminance > 0.6 ? .black : .white)
+        self.lineHeight = lineHeight ?? Double(rect.height)
     }
 }
 
@@ -119,7 +123,7 @@ public struct Annotation: Hashable, Sendable, Identifiable {
 extension Annotation: Codable {
     private enum Key: String, CodingKey {
         case type, id, style, from, to, rect, points, origin, string, center, number
-        case original, translated, background, foreground
+        case original, translated, background, foreground, lineHeight
     }
 
     public init(from decoder: Decoder) throws {
@@ -145,7 +149,8 @@ extension Annotation: Codable {
                 rect: try rect(), original: try c.decode(String.self, forKey: .original),
                 translated: try c.decode(String.self, forKey: .translated),
                 background: try c.decode(RGBA.self, forKey: .background),
-                foreground: try c.decodeIfPresent(RGBA.self, forKey: .foreground)))
+                foreground: try c.decodeIfPresent(RGBA.self, forKey: .foreground),
+                lineHeight: try c.decodeIfPresent(Double.self, forKey: .lineHeight)))
         default:
             style = AnnotationStyle()
             kind = .unknown(try JSONValue(from: decoder))
@@ -184,6 +189,7 @@ extension Annotation: Codable {
             try c.encode("translation", forKey: .type); try put(b.rect)
             try c.encode(b.original, forKey: .original); try c.encode(b.translated, forKey: .translated)
             try c.encode(b.background, forKey: .background); try c.encode(b.foreground, forKey: .foreground)
+            try c.encode(b.lineHeight, forKey: .lineHeight)
         case .unknown: break
         }
     }

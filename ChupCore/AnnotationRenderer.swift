@@ -22,15 +22,18 @@ public final class AnnotationRenderer: @unchecked Sendable {
         guard w > 0, h > 0, let ctx = Self.makeContext(width: w, height: h) else { return nil }
         Self.flipToTopLeft(ctx, height: CGFloat(h))
         ctx.concatenate(t.affine)
-        draw(doc.annotations, base: base, canvasSize: doc.canvasSize, in: ctx)
+        draw(doc.annotations, base: base, canvasSize: doc.canvasSize, showTranslation: doc.showTranslation, in: ctx)
         return ctx.makeImage()
     }
 
-    /// Nền + vùng che + các nét khác theo thứ tự.
-    public func draw(_ annotations: [Annotation], base: CGImage, canvasSize: CGSize, in ctx: CGContext) {
+    /// Nền + vùng che + các nét khác theo thứ tự. `showTranslation == false` bỏ qua mọi khối dịch.
+    public func draw(_ annotations: [Annotation], base: CGImage, canvasSize: CGSize, showTranslation: Bool = true, in ctx: CGContext) {
         Self.drawImage(base, in: CGRect(origin: .zero, size: canvasSize), ctx: ctx)
         for a in annotations { if case .redact = a.kind { drawRedaction(a, base: base, canvasSize: canvasSize, in: ctx) } }
-        for a in annotations { draw(a, in: ctx) }
+        for a in annotations {
+            if case .translation = a.kind, !showTranslation { continue }
+            draw(a, in: ctx)
+        }
     }
 
     /// Một nét (không gồm vùng che, vùng che cần ảnh gốc).
@@ -72,7 +75,9 @@ public final class AnnotationRenderer: @unchecked Sendable {
             drawText(string, origin: origin, style: s, ctx: ctx)
         case let .counter(center, number):
             drawCounter(number, center: center, style: s, ctx: ctx)
-        case .redact, .translation, .unknown:
+        case let .translation(b):
+            drawTranslation(b, ctx: ctx)
+        case .redact, .unknown:
             break
         }
     }
@@ -169,6 +174,22 @@ public final class AnnotationRenderer: @unchecked Sendable {
         let attr = TextLayout.attributed(text, fontSize: CGFloat(s.fontSize), color: Self.contrastingText(on: s.color))
         drawAttributed(attr, in: CGRect(x: center.x - size.width / 2, y: center.y - size.height / 2,
                                         width: size.width, height: size.height), ctx: ctx)
+    }
+
+    /// Ô nền che chữ gốc + chữ dịch co vừa ô, căn trái, giữa theo chiều dọc.
+    private func drawTranslation(_ b: TranslationBlock, ctx: CGContext) {
+        let r = b.rect.standardized
+        guard r.width > 0, r.height > 0 else { return }
+        ctx.setFillColor(b.background.cgColor)
+        ctx.addPath(CGPath(roundedRect: r, cornerWidth: min(2, r.width / 2), cornerHeight: min(2, r.height / 2), transform: nil))
+        ctx.fillPath()
+        let size = TextFit.fontSize(for: b.translated, in: r.size, lineHeight: CGFloat(b.lineHeight))
+        let pad = TextFit.padding(for: size)
+        let width = r.width - 2 * pad
+        let measured = TextLayout.size(of: b.translated, fontSize: size, maxWidth: width)
+        ctx.clip(to: r)
+        drawAttributed(TextLayout.attributed(b.translated, fontSize: size, color: b.foreground.cgColor),
+                       in: CGRect(x: r.minX + pad, y: r.midY - measured.height / 2, width: width, height: measured.height), ctx: ctx)
     }
 
     /// CoreText vẽ theo gốc dưới-trái: lật cục bộ trong khung chữ.
