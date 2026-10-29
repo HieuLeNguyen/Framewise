@@ -54,14 +54,17 @@ final class CaptureCoordinator {
 
     /// Trả `nil` khi người dùng huỷ.
     private func select(startInWindowMode: Bool) async throws -> CGImage? {
-        // Đóng băng màn hình trước, rồi mới lấy danh sách cửa sổ.
-        let snapshots = try await engine.snapshotAllDisplays()
+        // Chế độ đóng băng: chụp màn hình trước, rồi mới lấy danh sách cửa sổ.
+        let targets = try await engine.displayTargets(freeze: prefs.freezeScreen)
         let windows = try await WindowCatalog.windows()
-        let result = await selection.run(snapshots: snapshots, windows: windows,
-                                         startInWindowMode: startInWindowMode)
+        let engine = self.engine
+        let result = await selection.run(targets: targets, windows: windows, startInWindowMode: startInWindowMode,
+                                         sampler: { target, rect in try? await engine.sample(target, pixelRect: rect) })
         switch result {
-        case let .region(snapshot, pixelRect):
-            return snapshot.image.cropping(to: pixelRect)
+        case let .region(target, pixelRect):
+            // Chế độ sống: chụp ngay sau khi thả chuột; lớp phủ của Chụp bị loại khỏi ảnh.
+            if let frozen = target.frozenImage { return frozen.cropping(to: pixelRect) }
+            return try await engine.captureDisplay(target.displayID).cropping(to: pixelRect)
         case let .window(window):
             return try await engine.captureWindow(window, shadow: prefs.windowShadow)
         case .cancelled:

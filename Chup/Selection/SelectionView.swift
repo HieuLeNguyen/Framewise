@@ -1,19 +1,46 @@
 import AppKit
 import ChupCore
 
-/// Vẽ ảnh đóng băng của một màn hình, vùng đang chọn hoặc cửa sổ đang được tô sáng.
+/// Lớp phủ của một màn hình. Dùng Core Animation: lớp tối có "lỗ" ở vùng chọn, viền,
+/// tô sáng cửa sổ. Di chuột chỉ đổi path của layer, không vẽ lại ảnh toàn màn hình.
 final class SelectionView: NSView {
-    let snapshot: DisplaySnapshot
+    let target: DisplayTarget
     weak var controller: SelectionController?
 
+    private let imageLayer = CALayer()
+    private let dimLayer = CAShapeLayer()
+    private let highlightLayer = CAShapeLayer()
+    private let borderLayer = CAShapeLayer()
+    private let sizeLabel = SizeLabelView()
+    let magnifier = MagnifierView()
+
     private var dragStart: CGPoint?
-    private var selection: CGRect?
+    private(set) var selection: CGRect?
     private var trackingArea: NSTrackingArea?
 
-    init(snapshot: DisplaySnapshot, controller: SelectionController) {
-        self.snapshot = snapshot
+    init(target: DisplayTarget, controller: SelectionController) {
+        self.target = target
         self.controller = controller
-        super.init(frame: CGRect(origin: .zero, size: snapshot.frame.size))
+        super.init(frame: CGRect(origin: .zero, size: target.frame.size))
+        wantsLayer = true
+        guard let root = layer else { return }
+
+        imageLayer.frame = bounds
+        imageLayer.contents = target.frozenImage           // nil ở chế độ sống: nhìn xuyên xuống màn hình thật
+        imageLayer.contentsGravity = .resize
+        dimLayer.fillColor = NSColor.black.withAlphaComponent(0.35).cgColor
+        dimLayer.fillRule = .evenOdd
+        highlightLayer.fillColor = NSColor.controlAccentColor.withAlphaComponent(0.25).cgColor
+        borderLayer.fillColor = nil
+        borderLayer.strokeColor = NSColor.white.cgColor
+        borderLayer.lineWidth = 1
+        [imageLayer, dimLayer, highlightLayer, borderLayer].forEach(root.addSublayer)
+
+        sizeLabel.isHidden = true
+        magnifier.isHidden = true
+        addSubview(sizeLabel)
+        addSubview(magnifier)
+        update()
     }
 
     required init?(coder: NSCoder) { fatalError("không dùng") }
@@ -33,72 +60,86 @@ final class SelectionView: NSView {
     override func cursorUpdate(with event: NSEvent) { NSCursor.crosshair.set() }
     override func resetCursorRects() { addCursorRect(bounds, cursor: .crosshair) }
 
-    // MARK: - Vẽ
+    /// Vị trí con trỏ trong toạ độ view, `nil` nếu con trỏ ở màn hình khác.
+    var localMouse: CGPoint? {
+        let g = NSEvent.mouseLocation
+        guard target.frame.contains(g) else { return nil }
+        return CGPoint(x: g.x - target.frame.minX, y: g.y - target.frame.minY)
+    }
 
-    override func draw(_ dirtyRect: NSRect) {
-        guard let ctx = NSGraphicsContext.current?.cgContext, let controller else { return }
-        ctx.draw(snapshot.image, in: bounds)
-        NSColor.black.withAlphaComponent(0.35).setFill()
-        bounds.fill()
+    /// Pixel (gốc trên-trái) dưới con trỏ.
+    func pixel(at p: CGPoint) -> (x: Int, y: Int) {
+        let maxX = Int(target.pixelSize.width) - 1, maxY = Int(target.pixelSize.height) - 1
+        return (min(maxX, max(0, Int(p.x * target.scale))),
+                min(maxY, max(0, Int((bounds.height - p.y) * target.scale))))
+    }
 
+    // MARK: - Cập nhật hiển thị
+
+    func update() {
+        guard let controller else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+
+        var hole: CGRect?
         switch controller.mode {
         case .region:
-            if let selection {
-                drawClear(selection, in: ctx)
-                let px = Geometry.pixelRect(forSelection: selection, screenSizeInPoints: bounds.size, scale: snapshot.scale)
-                if !px.isNull {
-                    Label.draw("\(Int(px.width)) × \(Int(px.height))", at: labelOrigin(below: selection))
-                }
-            }
-            if let mouse = localMouse() {
-                Magnifier.draw(image: snapshot.image, scale: snapshot.scale, at: mouse, in: bounds)
-            }
+            hole = selection
         case .window:
-            if let target = controller.windowUnderMouse() {
-                let local = target.cocoaFrame.offsetBy(dx: -snapshot.frame.minX, dy: -snapshot.frame.minY)
-                    .intersection(bounds)
-                if !local.isNull {
-                    drawClear(local, in: ctx)
-                    NSColor.controlAccentColor.withAlphaComponent(0.25).setFill()
-                    local.fill(using: .sourceOver)
-                }
-            }
+            hole = controller.windowUnderMouse().map {
+                $0.cocoaFrame.offsetBy(dx: -target.frame.minX, dy: -target.frame.minY).intersection(bounds)
+            }.flatMap { $0.isNull ? nil : $0 }
         }
-    }
 
-    /// Vẽ lại ảnh gốc (không phủ tối) trong vùng, kèm viền trắng 1 điểm.
-    private func drawClear(_ rect: CGRect, in ctx: CGContext) {
-        ctx.saveGState()
-        ctx.clip(to: rect)
-        ctx.draw(snapshot.image, in: bounds)
-        ctx.restoreGState()
-        NSColor.white.setStroke()
-        let path = NSBezierPath(rect: rect.insetBy(dx: 0.5, dy: 0.5))
-        path.lineWidth = 1
-        path.stroke()
-    }
+        let dim = CGMutablePath()
+        dim.addRect(bounds)
+        if let hole { dim.addRect(hole) }
+        dimLayer.path = dim
+        borderLayer.path = hole.map { CGPath(rect: $0.insetBy(dx: 0.5, dy: 0.5), transform: nil) }
+        highlightLayer.path = controller.mode == .window ? hole.map { CGPath(rect: $0, transform: nil) } : nil
 
-    private func labelOrigin(below rect: CGRect) -> CGPoint {
-        let y = rect.minY - 24 >= 0 ? rect.minY - 24 : rect.minY + 6
-        return CGPoint(x: rect.minX, y: y)
-    }
+        // Nhãn kích thước theo pixel
+        if controller.mode == .region, let selection,
+           case let px = Geometry.pixelRect(forSelection: selection, screenSizeInPoints: bounds.size, scale: target.scale),
+           !px.isNull {
+            sizeLabel.text = "\(Int(px.width)) × \(Int(px.height))"
+            let y = selection.minY - sizeLabel.frame.height - 6 >= 0 ? selection.minY - sizeLabel.frame.height - 6 : selection.minY + 6
+            sizeLabel.setFrameOrigin(CGPoint(x: selection.minX, y: y))
+            sizeLabel.isHidden = false
+        } else {
+            sizeLabel.isHidden = true
+        }
 
-    private func localMouse() -> CGPoint? {
-        let global = NSEvent.mouseLocation
-        guard snapshot.frame.contains(global) else { return nil }
-        return CGPoint(x: global.x - snapshot.frame.minX, y: global.y - snapshot.frame.minY)
+        // Kính lúp: ở góc dưới-phải con trỏ, lật sang phía kia khi sát mép.
+        if controller.mode == .region, let mouse = localMouse {
+            let size = MagnifierView.viewSize
+            var origin = CGPoint(x: mouse.x + 20, y: mouse.y - 20 - size.height)
+            if origin.x + size.width > bounds.maxX { origin.x = mouse.x - 20 - size.width }
+            if origin.y < bounds.minY { origin.y = mouse.y + 20 }
+            magnifier.setFrameOrigin(origin)
+            magnifier.isHidden = false
+            let px = pixel(at: mouse)
+            if let frozen = target.frozenImage {
+                let rect = MagnifierView.sampleRect(around: px.x, px.y, in: target.pixelSize)
+                magnifier.update(pixel: px, image: frozen.cropping(to: rect), sampleRect: rect)
+            } else {
+                magnifier.update(pixel: px, image: nil, sampleRect: .zero)   // ảnh sống đến sau, xem SelectionController
+            }
+        } else {
+            magnifier.isHidden = true
+        }
+        CATransaction.commit()
     }
 
     // MARK: - Sự kiện
 
-    override func mouseMoved(with event: NSEvent) { controller?.refreshAll() }
+    override func mouseMoved(with event: NSEvent) { controller?.mouseMoved() }
 
     override func mouseDown(with event: NSEvent) {
         guard let controller else { return }
-        let p = convert(event.locationInWindow, from: nil)
         switch controller.mode {
         case .region:
-            dragStart = p
+            dragStart = convert(event.locationInWindow, from: nil)
             selection = nil
         case .window:
             controller.finishWithWindowUnderMouse()
@@ -107,9 +148,8 @@ final class SelectionView: NSView {
 
     override func mouseDragged(with event: NSEvent) {
         guard controller?.mode == .region, let dragStart else { return }
-        let p = convert(event.locationInWindow, from: nil)
-        selection = Geometry.rect(from: dragStart, to: p).intersection(bounds)
-        controller?.refreshAll()
+        selection = Geometry.rect(from: dragStart, to: convert(event.locationInWindow, from: nil)).intersection(bounds)
+        controller?.mouseMoved()
     }
 
     override func mouseUp(with event: NSEvent) {
@@ -119,12 +159,12 @@ final class SelectionView: NSView {
         // Cú bấm (không kéo) thì bỏ qua, chờ kéo lại.
         guard !Geometry.isClick(rect) else {
             selection = nil
-            needsDisplay = true
+            update()
             return
         }
-        let px = Geometry.pixelRect(forSelection: rect, screenSizeInPoints: bounds.size, scale: snapshot.scale)
+        let px = Geometry.pixelRect(forSelection: rect, screenSizeInPoints: bounds.size, scale: target.scale)
         guard !px.isNull else { return }
-        controller?.finish(.region(snapshot: snapshot, pixelRect: px))
+        controller?.finish(.region(target: target, pixelRect: px))
     }
 
     override func rightMouseDown(with event: NSEvent) { controller?.finish(.cancelled) }
@@ -132,10 +172,7 @@ final class SelectionView: NSView {
     override func keyDown(with event: NSEvent) {
         switch event.keyCode {
         case 53: controller?.finish(.cancelled)        // Esc
-        case 49:                                       // Space
-            dragStart = nil
-            selection = nil
-            controller?.toggleMode()
+        case 49: controller?.toggleMode()              // Space
         default: super.keyDown(with: event)
         }
     }

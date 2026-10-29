@@ -24,6 +24,7 @@ final class PreferencesTests: XCTestCase {
         XCTAssertEqual(p.retention, .days30)
         XCTAssertNil(p.saveFolderBookmark)
         XCTAssertFalse(p.hasCompletedOnboarding)
+        XCTAssertFalse(p.freezeScreen)
     }
 
     func testRoundTrip() {
@@ -36,6 +37,7 @@ final class PreferencesTests: XCTestCase {
         p.retention = .forever
         p.saveFolderBookmark = Data([1, 2, 3])
         p.hasCompletedOnboarding = true
+        p.freezeScreen = true
 
         let q = Preferences(defaults: defaults)
         XCTAssertEqual(q.format, .jpg)
@@ -46,6 +48,7 @@ final class PreferencesTests: XCTestCase {
         XCTAssertEqual(q.retention, .forever)
         XCTAssertEqual(q.saveFolderBookmark, Data([1, 2, 3]))
         XCTAssertTrue(q.hasCompletedOnboarding)
+        XCTAssertTrue(q.freezeScreen)
     }
 
     func testUnknownFormatFallsBackToPNG() {

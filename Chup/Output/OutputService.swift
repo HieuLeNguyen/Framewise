@@ -38,7 +38,8 @@ final class OutputService {
                 try await Task.detached(priority: .userInitiated) {
                     try ImageEncoder.data(from: image, format: format).write(to: url, options: .atomic)
                 }.value
-                return url
+                // Pictures trong container là liên kết tượng trưng; trả đường dẫn thật cho lịch sử và Finder.
+                return url.resolvingSymlinksInPath()
             }
             return OutputResult(fileURL: url, error: nil)
         } catch {

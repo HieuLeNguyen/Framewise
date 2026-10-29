@@ -66,10 +66,10 @@ Chú thích, OCR, ghim ảnh, chụp cuộn, quay màn hình, tuỳ biến phím
 
 ### 4.2 Chọn vùng (⌘⇧4)
 
-1. Chụp ngay toàn bộ các màn hình bằng `SCScreenshotManager` ở độ phân giải pixel thật, không kèm con trỏ chuột, loại các cửa sổ của chính app ("ảnh đóng băng").
-2. Trên mỗi `NSScreen` mở một cửa sổ không viền, phủ toàn màn hình ở mức `.screenSaver`, hiển thị ảnh đóng băng của màn hình đó và làm tối nhẹ.
+1. **Mặc định (sống):** không chụp trước; video và animation vẫn chạy trong lúc chọn. **Tuỳ chọn "Đóng băng màn hình"** (`freezeScreen`, mặc định tắt): chụp ngay toàn bộ các màn hình bằng `SCScreenshotManager` ở độ phân giải pixel thật ("ảnh đóng băng"). Mọi lần chụp đều không kèm con trỏ và loại trừ toàn bộ ứng dụng Chụp (`excludingApplications`), nên lớp phủ không lọt vào ảnh.
+2. Trên mỗi `NSScreen` mở một cửa sổ không viền, phủ toàn màn hình ở mức `.screenSaver`, làm tối nhẹ bằng Core Animation (chế độ sống thì trong suốt; chế độ đóng băng thì hiện ảnh đóng băng). Di chuột chỉ cập nhật layer và kính lúp, không vẽ lại cả màn hình. Kính lúp ở chế độ sống lấy mẫu 15×15 pixel quanh con trỏ bằng `SCStreamConfiguration.sourceRect`.
 3. Người dùng kéo để chọn vùng. Vùng chọn **giới hạn trong màn hình nơi bắt đầu kéo**. Trong lúc kéo, hiện kích thước theo pixel; gần con trỏ có kính lúp phóng to 8 lần kèm toạ độ.
-4. Thả chuột: cắt vùng từ ảnh đóng băng (đổi toạ độ điểm sang pixel theo `backingScaleFactor` của màn hình đó) rồi chuyển sang bước Xuất ảnh (4.5).
+4. Thả chuột: chế độ sống thì chụp màn hình đó ngay lúc này rồi cắt; chế độ đóng băng thì cắt vùng từ ảnh đóng băng (đổi toạ độ điểm sang pixel theo `backingScaleFactor` của màn hình đó) rồi chuyển sang bước Xuất ảnh (4.5).
 5. Vùng chọn nhỏ hơn 4×4 điểm được coi là một cú bấm: không chụp, giữ nguyên lớp phủ.
 6. Esc hoặc chuột phải: huỷ, đóng mọi lớp phủ.
 7. Đổi cấu hình màn hình trong lúc chọn (nhận `didChangeScreenParametersNotification`): huỷ lượt chụp.

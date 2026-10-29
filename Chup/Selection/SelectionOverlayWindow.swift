@@ -1,14 +1,14 @@
 import AppKit
 
-/// Cửa sổ phủ kín một màn hình trong lúc chọn vùng.
+/// Cửa sổ phủ kín một màn hình trong lúc chọn vùng. Trong suốt để video bên dưới vẫn chạy.
 final class SelectionOverlayWindow: NSWindow {
     init(frame: CGRect) {
         super.init(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
         level = .screenSaver
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
-        isOpaque = true
+        isOpaque = false
+        backgroundColor = .clear
         hasShadow = false
-        backgroundColor = .black
         acceptsMouseMovedEvents = true
         isReleasedWhenClosed = false
         setFrame(frame, display: false)

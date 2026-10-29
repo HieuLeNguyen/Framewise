@@ -11,6 +11,7 @@ public final class Preferences: @unchecked Sendable {
         static let format = "format", autoSave = "autoSave", copyToClipboard = "copyToClipboard"
         static let windowShadow = "windowShadow", playSound = "playSound", retention = "retentionDays"
         static let saveFolderBookmark = "saveFolderBookmark", onboarding = "hasCompletedOnboarding"
+        static let freezeScreen = "freezeScreen"
     }
     private let defaults: UserDefaults
 
@@ -19,7 +20,7 @@ public final class Preferences: @unchecked Sendable {
         defaults.register(defaults: [
             Key.format: ImageFormat.png.rawValue, Key.autoSave: true, Key.copyToClipboard: true,
             Key.windowShadow: true, Key.playSound: true, Key.retention: RetentionPolicy.days30.rawValue,
-            Key.onboarding: false,
+            Key.onboarding: false, Key.freezeScreen: false,
         ])
     }
 
@@ -36,5 +37,7 @@ public final class Preferences: @unchecked Sendable {
         set { defaults.set(newValue.rawValue, forKey: Key.retention) }
     }
     public var saveFolderBookmark: Data? { get { defaults.data(forKey: Key.saveFolderBookmark) } set { defaults.set(newValue, forKey: Key.saveFolderBookmark) } }
+    /// Đóng băng màn hình khi chọn vùng. Mặc định tắt để video/animation vẫn chạy trong lúc chọn.
+    public var freezeScreen: Bool { get { defaults.bool(forKey: Key.freezeScreen) } set { defaults.set(newValue, forKey: Key.freezeScreen) } }
     public var hasCompletedOnboarding: Bool { get { defaults.bool(forKey: Key.onboarding) } set { defaults.set(newValue, forKey: Key.onboarding) } }
 }
