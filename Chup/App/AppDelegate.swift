@@ -12,6 +12,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var purgeTimer: Timer?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // Chỉ một bản Chụp được giữ phím tắt; bản mở sau tự thoát.
+        let myPID = ProcessInfo.processInfo.processIdentifier
+        let others = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "")
+            .filter { $0.processIdentifier != myPID && !$0.isTerminated }
+        selftest("instances: others=\(others.map(\.processIdentifier))")
+        if !others.isEmpty {
+            NSApp.terminate(nil)
+            return
+        }
         let historyDir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("History", isDirectory: true)
         history = try? HistoryStore(directory: historyDir)

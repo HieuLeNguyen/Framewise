@@ -123,10 +123,9 @@ final class SelectionView: NSView {
         guard controller?.mode == .region, let dragStart else { return }
         let rect = Geometry.rect(from: dragStart, to: convert(event.locationInWindow, from: nil))
         self.dragStart = nil
-        // Cú bấm (không kéo) thì bỏ qua, chờ kéo lại.
+        // Bấm mà không kéo: đóng lớp phủ, không chụp.
         guard !Geometry.isClick(rect) else {
-            selection = nil
-            update()
+            controller?.finish(.cancelled)
             return
         }
         let px = Geometry.pixelRect(forSelection: rect, screenSizeInPoints: bounds.size, scale: target.scale)
