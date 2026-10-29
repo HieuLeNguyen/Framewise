@@ -64,26 +64,6 @@ final class CaptureEngine {
         return try await capture(display: display, scale: screen.backingScaleFactor, content: content)
     }
 
-    /// Chụp một vùng nhỏ của màn hình cho kính lúp. `pixelRect` theo pixel, gốc trên-trái của màn hình.
-    func sample(_ target: DisplayTarget, pixelRect: CGRect) async throws -> CGImage {
-        let content = try await shareableContent()
-        guard let display = content.displays.first(where: { $0.displayID == target.displayID }) else {
-            throw CaptureError.displayNotFound
-        }
-        let config = SCStreamConfiguration()
-        config.sourceRect = CGRect(x: pixelRect.minX / target.scale, y: pixelRect.minY / target.scale,
-                                   width: pixelRect.width / target.scale, height: pixelRect.height / target.scale)
-        config.width = Int(pixelRect.width)
-        config.height = Int(pixelRect.height)
-        config.showsCursor = false
-        config.captureResolution = .best
-        let image = try await SCScreenshotManager.captureImage(contentFilter: filter(display, content), configuration: config)
-        #if DEBUG
-        selftest("sample display=\(target.displayID) px=\(pixelRect.debugDescription) src=\(config.sourceRect.debugDescription) img=\(image.width)x\(image.height)")
-        #endif
-        return image
-    }
-
     func captureWindow(_ window: SCWindow, shadow: Bool) async throws -> CGImage {
         let filter = SCContentFilter(desktopIndependentWindow: window)
         let config = SCStreamConfiguration()

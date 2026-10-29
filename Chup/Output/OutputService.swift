@@ -28,7 +28,11 @@ final class OutputService {
             copyToClipboard(image)
         }
         guard prefs.autoSave else { return OutputResult(fileURL: nil, error: nil) }
+        return await saveFile(image)
+    }
 
+    /// Lưu ảnh vào thư mục lưu hiện tại theo định dạng trong Cài đặt.
+    func saveFile(_ image: CGImage) async -> OutputResult {
         let format = prefs.format
         let base = FileNamer.baseName(for: Date())
         do {
@@ -45,6 +49,11 @@ final class OutputService {
         } catch {
             return OutputResult(fileURL: nil, error: error)
         }
+    }
+
+    /// Xoá file đã xuất (cần quyền thư mục nếu là thư mục người dùng chọn).
+    func deleteFile(_ url: URL) async throws {
+        try await folders.withAccess { _ in try FileManager.default.removeItem(at: url) }
     }
 
     func copyToClipboard(_ image: CGImage) {

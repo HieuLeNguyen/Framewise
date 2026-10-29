@@ -67,8 +67,8 @@ Chú thích, OCR, ghim ảnh, chụp cuộn, quay màn hình, tuỳ biến phím
 ### 4.2 Chọn vùng (⌘⇧4)
 
 1. **Mặc định (sống):** không chụp trước; video và animation vẫn chạy trong lúc chọn. **Tuỳ chọn "Đóng băng màn hình"** (`freezeScreen`, mặc định tắt): chụp ngay toàn bộ các màn hình bằng `SCScreenshotManager` ở độ phân giải pixel thật ("ảnh đóng băng"). Mọi lần chụp đều không kèm con trỏ và loại trừ toàn bộ ứng dụng Chụp (`excludingApplications`), nên lớp phủ không lọt vào ảnh.
-2. Trên mỗi `NSScreen` mở một cửa sổ không viền, phủ toàn màn hình ở mức `.screenSaver`, làm tối nhẹ bằng Core Animation (chế độ sống thì trong suốt; chế độ đóng băng thì hiện ảnh đóng băng). Di chuột chỉ cập nhật layer và kính lúp, không vẽ lại cả màn hình. Kính lúp ở chế độ sống lấy mẫu 15×15 pixel quanh con trỏ bằng `SCStreamConfiguration.sourceRect`.
-3. Người dùng kéo để chọn vùng. Vùng chọn **giới hạn trong màn hình nơi bắt đầu kéo**. Trong lúc kéo, hiện kích thước theo pixel; gần con trỏ có kính lúp phóng to 8 lần kèm toạ độ.
+2. Trên mỗi `NSScreen` mở một cửa sổ không viền, phủ toàn màn hình ở mức `.screenSaver`, làm tối nhẹ bằng Core Animation (chế độ sống thì trong suốt; chế độ đóng băng thì hiện ảnh đóng băng). Di chuột chỉ cập nhật layer, không vẽ lại cả màn hình. Mọi cửa sổ của Chụp bị loại khỏi ảnh theo `windowNumber`, và chụp sau khi gỡ lớp phủ 80 ms.
+3. Người dùng kéo để chọn vùng. Vùng chọn **giới hạn trong màn hình nơi bắt đầu kéo**. Trong lúc kéo, hiện kích thước theo pixel. (Kính lúp đã bỏ theo yêu cầu người dùng, 2026-10-29.)
 4. Thả chuột: chế độ sống thì chụp màn hình đó ngay lúc này rồi cắt; chế độ đóng băng thì cắt vùng từ ảnh đóng băng (đổi toạ độ điểm sang pixel theo `backingScaleFactor` của màn hình đó) rồi chuyển sang bước Xuất ảnh (4.5).
 5. Vùng chọn nhỏ hơn 4×4 điểm được coi là một cú bấm: không chụp, giữ nguyên lớp phủ.
 6. Esc hoặc chuột phải: huỷ, đóng mọi lớp phủ.
@@ -141,7 +141,7 @@ Hiện khi mở app lần đầu, hoặc khi phát hiện chưa có quyền Ghi 
 | `CaptureEngine` | `snapshotAllDisplays()`, `captureDisplay(id)`, `captureWindow(id, shadow)` | ScreenCaptureKit |
 | `WindowCatalog` | Danh sách và khung các cửa sổ có thể chụp | ScreenCaptureKit |
 | `Geometry` | Hàm thuần: đổi toạ độ điểm ↔ pixel, cắt vùng, chuẩn hoá hình chữ nhật | — |
-| `SelectionOverlay` | Các cửa sổ phủ, xử lý chuột/phím, kính lúp, tô sáng cửa sổ | Geometry, WindowCatalog |
+| `SelectionOverlay` | Các cửa sổ phủ, xử lý chuột/phím, tô sáng cửa sổ | Geometry, WindowCatalog |
 | `CaptureToolbar` | Thanh ⌘⇧5 và hẹn giờ | — |
 | `OutputService` | Ghi clipboard, mã hoá PNG/JPG, ghi file | FileNamer, FolderAccess |
 | `FileNamer` | Hàm thuần: tạo tên file từ thời điểm và xử lý trùng tên | — |

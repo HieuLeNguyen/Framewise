@@ -57,10 +57,8 @@ final class CaptureCoordinator {
         // Chế độ đóng băng: chụp màn hình trước, rồi mới lấy danh sách cửa sổ.
         let targets = try await engine.displayTargets(freeze: prefs.freezeScreen)
         let windows = try await WindowCatalog.windows()
-        let engine = self.engine
         selftest("selection start")
-        let result = await selection.run(targets: targets, windows: windows, startInWindowMode: startInWindowMode,
-                                         sampler: { target, rect in try? await engine.sample(target, pixelRect: rect) })
+        let result = await selection.run(targets: targets, windows: windows, startInWindowMode: startInWindowMode)
         selftest("selection result \(result)")
         switch result {
         case let .region(target, pixelRect):

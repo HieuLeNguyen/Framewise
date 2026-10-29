@@ -7,6 +7,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var menuBar: MenuBarController?
     private var history: HistoryStore?
     private var coordinator: CaptureCoordinator?
+    private var quickOverlay: QuickOverlayController?
     private let hotkeys = HotkeyService()
     private var purgeTimer: Timer?
 
@@ -18,6 +19,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let output = OutputService(prefs: prefs, folders: FolderAccess(prefs: prefs))
         let coordinator = CaptureCoordinator(prefs: prefs, engine: CaptureEngine(), output: output, history: history)
         coordinator.onNeedsPermission = { [weak self] in self?.askForScreenRecording() }
+        let quickOverlay = QuickOverlayController(output: output, history: history)
+        coordinator.onCaptured = { image, item, result in
+            quickOverlay.show(image: image, item: item, result: result)
+        }
+        self.quickOverlay = quickOverlay
         self.coordinator = coordinator
 
         hotkeys.onAction = { [weak self] action in

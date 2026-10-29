@@ -2,7 +2,7 @@ import AppKit
 import ChupCore
 
 /// Lớp phủ của một màn hình. Dùng Core Animation: lớp tối có "lỗ" ở vùng chọn, viền,
-/// tô sáng cửa sổ. Di chuột chỉ đổi path của layer, không vẽ lại ảnh toàn màn hình.
+/// tô sáng cửa sổ. Di chuột chỉ đổi path của layer, không vẽ lại cả màn hình.
 final class SelectionView: NSView {
     let target: DisplayTarget
     weak var controller: SelectionController?
@@ -12,7 +12,6 @@ final class SelectionView: NSView {
     private let highlightLayer = CAShapeLayer()
     private let borderLayer = CAShapeLayer()
     private let sizeLabel = SizeLabelView()
-    let magnifier = MagnifierView()
 
     private var dragStart: CGPoint?
     private(set) var selection: CGRect?
@@ -37,9 +36,7 @@ final class SelectionView: NSView {
         [imageLayer, dimLayer, highlightLayer, borderLayer].forEach(root.addSublayer)
 
         sizeLabel.isHidden = true
-        magnifier.isHidden = true
         addSubview(sizeLabel)
-        addSubview(magnifier)
         update()
     }
 
@@ -59,20 +56,6 @@ final class SelectionView: NSView {
 
     override func cursorUpdate(with event: NSEvent) { NSCursor.crosshair.set() }
     override func resetCursorRects() { addCursorRect(bounds, cursor: .crosshair) }
-
-    /// Vị trí con trỏ trong toạ độ view, `nil` nếu con trỏ ở màn hình khác.
-    var localMouse: CGPoint? {
-        let g = NSEvent.mouseLocation
-        guard target.frame.contains(g) else { return nil }
-        return CGPoint(x: g.x - target.frame.minX, y: g.y - target.frame.minY)
-    }
-
-    /// Pixel (gốc trên-trái) dưới con trỏ.
-    func pixel(at p: CGPoint) -> (x: Int, y: Int) {
-        let maxX = Int(target.pixelSize.width) - 1, maxY = Int(target.pixelSize.height) - 1
-        return (min(maxX, max(0, Int(p.x * target.scale))),
-                min(maxY, max(0, Int((bounds.height - p.y) * target.scale))))
-    }
 
     // MARK: - Cập nhật hiển thị
 
@@ -110,23 +93,6 @@ final class SelectionView: NSView {
             sizeLabel.isHidden = true
         }
 
-        // Kính lúp: ở góc dưới-phải con trỏ, lật sang phía kia khi sát mép.
-        if controller.mode == .region, let mouse = localMouse {
-            let size = MagnifierView.viewSize
-            var origin = CGPoint(x: mouse.x + 20, y: mouse.y - 20 - size.height)
-            if origin.x + size.width > bounds.maxX { origin.x = mouse.x - 20 - size.width }
-            if origin.y < bounds.minY { origin.y = mouse.y + 20 }
-            magnifier.setFrameOrigin(origin)
-            magnifier.isHidden = false
-            let px = pixel(at: mouse)
-            if let frozen = target.frozenImage {
-                let rect = MagnifierView.sampleRect(around: px.x, px.y, in: target.pixelSize)
-                magnifier.update(pixel: px, image: frozen.cropping(to: rect), sampleRect: rect)
-            }   // chế độ sống: ảnh mẫu đến sau, xem SelectionController.requestSample
-
-        } else {
-            magnifier.isHidden = true
-        }
         CATransaction.commit()
     }
 
