@@ -3,10 +3,19 @@ import SwiftUI
 
 struct SettingsView: View {
     @Bindable var model: SettingsModel
-    @State private var tab = Tab.afterCapture
+    @State private var tab = Self.initialTab
+
+    #if DEBUG
+    /// Tự kiểm thử: CHUP_SELFTEST_TAB=<tên tab> mở sẵn tab đó.
+    private static var initialTab: Tab {
+        ProcessInfo.processInfo.environment["CHUP_SELFTEST_TAB"].flatMap { name in Tab.allCases.first { "\($0)" == name } } ?? .afterCapture
+    }
+    #else
+    private static let initialTab = Tab.afterCapture
+    #endif
 
     enum Tab: String, CaseIterable {
-        case general = "Chung", saving = "Lưu ảnh", afterCapture = "Sau khi chụp", history = "Lịch sử", editor = "Chỉnh sửa"
+        case general = "Chung", saving = "Lưu ảnh", afterCapture = "Sau khi chụp", history = "Lịch sử", editor = "Chỉnh sửa", translate = "Dịch"
     }
 
     // TabView trong NSWindow thường bị dồn tab vào nút tràn trên thanh tiêu đề, nên tự làm thanh chọn tab.
@@ -26,6 +35,7 @@ struct SettingsView: View {
                 case .afterCapture: afterCapture
                 case .history: historyTab
                 case .editor: editor
+                case .translate: translateTab
                 }
             }
             .formStyle(.grouped)
@@ -100,6 +110,23 @@ struct SettingsView: View {
         Form {
             Toggle("Bóng đổ cho mũi tên, khung, chữ", isOn: $model.annotationShadow)
         }
+    }
+
+    private var translateTab: some View {
+        Form {
+            Picker("Dịch sang", selection: $model.translateTarget) {
+                ForEach(model.targetLanguages, id: \.id) { Text($0.name).tag($0.id) }
+            }
+            Toggle("Tự dịch sau khi chụp", isOn: $model.autoTranslate)
+            Text("Chụp xong, nếu ảnh có chữ tiếng khác thì tự mở trình chỉnh sửa và dịch.")
+                .font(.callout).foregroundStyle(.secondary)
+            Section {
+                Button("Quản lý gói ngôn ngữ…") { TranslateController.openLanguageSettings() }
+                Text("Dịch chạy trên máy. Lần đầu dịch một cặp ngôn ngữ, macOS sẽ hỏi tải gói ngôn ngữ.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+        }
+        .task { await model.loadLanguages() }
     }
 }
 

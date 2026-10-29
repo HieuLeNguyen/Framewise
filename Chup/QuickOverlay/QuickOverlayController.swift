@@ -21,6 +21,7 @@ final class QuickOverlayController {
 
     /// Bút chì trên thẻ.
     var onEdit: ((UUID) -> Void)?
+    var onTranslate: ((UUID) -> Void)?
 
     init(output: OutputService, history: HistoryStore?, prefs: Preferences) {
         self.output = output
@@ -234,6 +235,11 @@ final class QuickOverlayController {
                 guard let id = card.item?.id else { return }
                 self?.collapse()
                 self?.onEdit?(id)
+            },
+            translate: { [weak self] in
+                guard let id = card.item?.id else { return }
+                self?.collapse()
+                self?.onTranslate?(id)
             }
         )
     }

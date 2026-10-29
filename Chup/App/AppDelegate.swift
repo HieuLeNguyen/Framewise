@@ -37,14 +37,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let quickOverlay = QuickOverlayController(output: output, history: history, prefs: prefs)
         let editors = history.map { EditorCoordinator(prefs: prefs, history: $0, output: output) }
         quickOverlay.onEdit = { id in Task { await editors?.open(id) } }
+        quickOverlay.onTranslate = { id in Task { await editors?.open(id, translate: true) } }
         coordinator.onCaptured = { [prefs] image, item, result in
+            let openEditor = prefs.afterCapture == .editor && item != nil && editors != nil
             switch prefs.afterCapture {
-            case .editor where item != nil && editors != nil:
-                Task { await editors?.open(item!.id) }
+            case .editor where openEditor:
+                break
             case .nothing:
                 break
             default:
                 quickOverlay.show(image: image, item: item, result: result)
+            }
+            guard let item, let editors else { return }
+            Task {
+                // Tự dịch: chỉ mở khi ảnh có chữ tiếng khác; lỗi thì im lặng.
+                if prefs.autoTranslate, let lines = await Self.foreignText(in: image, target: prefs.translateTarget) {
+                    await editors.open(item.id, translate: true, lines: lines)
+                } else if openEditor {
+                    await editors.open(item.id)
+                }
             }
         }
         self.editors = editors
@@ -187,6 +198,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if mode == "edit" { controller.canvas.runSelftestScript("E 200 625 Thôi open") }
     }
     #endif
+
+    /// Dòng chữ của ảnh nếu có ít nhất 3 chữ cái và ngôn ngữ (độ tin ≥ 0,5) khác ngôn ngữ đích; không thì `nil`.
+    private static func foreignText(in image: CGImage, target: String) async -> [RecognizedLine]? {
+        guard let lines = try? await Task(priority: .utility, operation: { try await TextRecognizer.recognize(image) }).value
+        else { return nil }
+        let text = lines.map(\.text).joined(separator: "\n")
+        guard text.unicodeScalars.filter(CharacterSet.letters.contains).count >= 3,
+              let guess = Translator.detectLanguage(text), guess.confidence >= 0.5,
+              !Translator.sameLanguage(guess.language, Locale.Language(identifier: target)) else { return nil }
+        return lines
+    }
 
     private func capture(_ mode: CaptureCoordinator.Mode) {
         guard let coordinator else { return }

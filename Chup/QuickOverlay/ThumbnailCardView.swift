@@ -51,6 +51,7 @@ struct CardActions {
     var close: () -> Void
     var chooseFolder: () -> Void
     var edit: () -> Void
+    var translate: () -> Void
 }
 
 struct ThumbnailCardView: View {
@@ -107,7 +108,10 @@ struct ThumbnailCardView: View {
             HStack {
                 iconButton("xmark", "Đóng", actions.close)
                 Spacer()
-                if model.item != nil { iconButton("pencil", "Chỉnh sửa", actions.edit) }
+                if model.item != nil {
+                    iconButton("translate", "Dịch chữ trong ảnh", actions.translate)
+                    iconButton("pencil", "Chỉnh sửa", actions.edit)
+                }
             }
             Spacer()
             HStack {

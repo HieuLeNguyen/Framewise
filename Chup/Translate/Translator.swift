@@ -1,5 +1,6 @@
 import Foundation
 import NaturalLanguage
+import Translation
 
 /// Đoán ngôn ngữ và đặt tên ngôn ngữ bằng tiếng Việt.
 enum Translator {
@@ -17,6 +18,11 @@ enum Translator {
         guard a.languageCode == b.languageCode else { return false }
         guard a.languageCode?.identifier == "zh" else { return true }
         return a.maximalIdentifier.contains("Hant") == b.maximalIdentifier.contains("Hant")
+    }
+
+    /// Mã các ngôn ngữ Translation hỗ trợ.
+    static func supportedLanguageIDs() async -> [String] {
+        await LanguageAvailability().supportedLanguages.map(\.minimalIdentifier)
     }
 
     /// "Tiếng Nhật", "Tiếng Anh (Anh)"…

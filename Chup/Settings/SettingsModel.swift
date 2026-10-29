@@ -20,6 +20,10 @@ final class SettingsModel {
     var overlayAutoHide: Int { didSet { prefs.overlayAutoHide = overlayAutoHide } }
     var retention: RetentionPolicy { didSet { prefs.retention = retention; onRetentionChanged?() } }
     var annotationShadow: Bool { didSet { prefs.annotationShadow = annotationShadow } }
+    var translateTarget: String { didSet { prefs.translateTarget = translateTarget } }
+    var autoTranslate: Bool { didSet { prefs.autoTranslate = autoTranslate } }
+    /// Ngôn ngữ đích chọn được: (mã, tên tiếng Việt), sắp theo tên.
+    private(set) var targetLanguages: [(id: String, name: String)] = []
 
     private(set) var folderPath = ""
     private(set) var isCustomFolder = false
@@ -42,7 +46,24 @@ final class SettingsModel {
         overlayAutoHide = prefs.overlayAutoHide
         retention = prefs.retention
         annotationShadow = prefs.annotationShadow
+        translateTarget = prefs.translateTarget
+        autoTranslate = prefs.autoTranslate
         refreshFolder()
+    }
+
+    /// Danh sách ngôn ngữ Translation hỗ trợ; biến thể vùng trùng tên chỉ giữ mã ngắn nhất.
+    func loadLanguages() async {
+        guard targetLanguages.isEmpty else { return }
+        var byName: [String: String] = [:]
+        for id in await Translator.supportedLanguageIDs() {
+            let name = Translator.displayName(id)
+            if let old = byName[name], old.count <= id.count { continue }
+            byName[name] = id
+        }
+        if !byName.values.contains(translateTarget) { byName[Translator.displayName(translateTarget)] = translateTarget }
+        let vi = Locale(identifier: "vi")
+        targetLanguages = byName.map { (id: $0.value, name: $0.key) }
+            .sorted { $0.name.compare($1.name, locale: vi) == .orderedAscending }
     }
 
     func refreshFolder() {
