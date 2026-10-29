@@ -26,6 +26,8 @@ final class QuickOverlayController {
     private let history: HistoryStore?
     private var cards: [Card] = []          // cũ nhất trước; thẻ mới nhất nằm dưới cùng
     private var screen: NSScreen?
+    /// Bấm vào ảnh hoặc nút Chỉnh sửa trên thẻ.
+    var onEdit: ((UUID) -> Void)?
 
     init(output: OutputService, history: HistoryStore?) {
         self.output = output
@@ -126,7 +128,12 @@ final class QuickOverlayController {
             },
             delete: { [weak self] in self?.delete(card) },
             close: { [weak self] in self?.dismiss(card) },
-            chooseFolder: { [weak self] in self?.retrySave(card) }
+            chooseFolder: { [weak self] in self?.retrySave(card) },
+            edit: { [weak self] in
+                guard let id = card.model.item?.id else { return }
+                self?.dismiss(card)
+                self?.onEdit?(id)
+            }
         )
     }
 

@@ -43,6 +43,7 @@ struct CardActions {
     var delete: () -> Void
     var close: () -> Void
     var chooseFolder: () -> Void
+    var edit: () -> Void
 }
 
 struct ThumbnailCardView: View {
@@ -59,6 +60,9 @@ struct ThumbnailCardView: View {
             if model.isHovering {
                 RoundedRectangle(cornerRadius: 8).fill(.black.opacity(0.45))
                 VStack(spacing: 6) {
+                    if model.item != nil {
+                        Button("Chỉnh sửa", action: actions.edit)
+                    }
                     Button("Copy", action: actions.copy)
                     Button("Lưu thành…", action: actions.saveAs)
                 }
@@ -84,6 +88,8 @@ struct ThumbnailCardView: View {
         }
         .padding(4)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 11))
+        .contentShape(Rectangle())
+        .onTapGesture { if model.item != nil { actions.edit() } }
         .onDrag { model.itemProvider() }
         .animation(.easeOut(duration: 0.15), value: model.isHovering)
     }

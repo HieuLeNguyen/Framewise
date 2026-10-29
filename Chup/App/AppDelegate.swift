@@ -8,6 +8,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var history: HistoryStore?
     private var coordinator: CaptureCoordinator?
     private var quickOverlay: QuickOverlayController?
+    private var editors: EditorCoordinator?
     private let hotkeys = HotkeyService()
     private var purgeTimer: Timer?
 
@@ -29,9 +30,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let coordinator = CaptureCoordinator(prefs: prefs, engine: CaptureEngine(), output: output, history: history)
         coordinator.onNeedsPermission = { [weak self] in self?.askForScreenRecording() }
         let quickOverlay = QuickOverlayController(output: output, history: history)
-        coordinator.onCaptured = { image, item, result in
-            quickOverlay.show(image: image, item: item, result: result)
+        let editors = history.map { EditorCoordinator(prefs: prefs, history: $0) }
+        quickOverlay.onEdit = { id in Task { await editors?.open(id) } }
+        coordinator.onCaptured = { [prefs] image, item, result in
+            if prefs.openEditorAfterCapture, let item, let editors {
+                Task { await editors.open(item.id) }
+            } else {
+                quickOverlay.show(image: image, item: item, result: result)
+            }
         }
+        self.editors = editors
         self.quickOverlay = quickOverlay
         self.coordinator = coordinator
 
@@ -51,8 +59,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         purgeHistory()
         #if DEBUG
+        if ProcessInfo.processInfo.environment["CHUP_SELFTEST"] == "editor" {
+            Task { await openSelftestEditor() }
+        }
         // Tự kiểm thử: CHUP_SELFTEST=region|window mở thẳng chế độ chọn sau 1 giây (chỉ bản Debug).
-        if let mode = ProcessInfo.processInfo.environment["CHUP_SELFTEST"] {
+        if let mode = ProcessInfo.processInfo.environment["CHUP_SELFTEST"], mode != "editor" {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
                 self?.capture(mode == "window" ? .window : .region)
             }
@@ -69,6 +80,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             MainActor.assumeIsolated { self?.purgeHistory() }
         }
     }
+
+    #if DEBUG
+    /// Ảnh mẫu 1600×1000 (dải màu + chữ) thêm vào lịch sử rồi mở trình chỉnh sửa.
+    private func openSelftestEditor() async {
+        guard let history, let editors,
+              let ctx = CGContext(data: nil, width: 1600, height: 1000, bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
+        for i in 0..<16 {
+            ctx.setFillColor(CGColor(srgbRed: CGFloat(i) / 16, green: 0.55, blue: 1 - CGFloat(i) / 16, alpha: 1))
+            ctx.fill(CGRect(x: i * 100, y: 0, width: 100, height: 1000))
+        }
+        let text = TextLayout.attributed("Ảnh mẫu tự kiểm thử – email@vidu.vn", fontSize: 56, color: CGColor(gray: 1, alpha: 1))
+        let line = CTLineCreateWithAttributedString(text)
+        ctx.textPosition = CGPoint(x: 120, y: 480)
+        CTLineDraw(line, ctx)
+        guard let image = ctx.makeImage(), let item = try? await history.add(image: image, exportedURL: nil) else { return }
+        await editors.open(item.id)
+    }
+    #endif
 
     private func capture(_ mode: CaptureCoordinator.Mode) {
         guard let coordinator else { return }

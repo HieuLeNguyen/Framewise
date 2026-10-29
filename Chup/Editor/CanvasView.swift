@@ -1,0 +1,220 @@
+import AppKit
+import ChupCore
+
+/// Vùng vẽ của trình chỉnh sửa. Ảnh nền + các nét đã xong được lưu đệm thành một CGImage;
+/// mỗi sự kiện chuột chỉ vẽ thêm nét đang thao tác, khung chọn và tay nắm.
+@MainActor
+final class CanvasView: NSView {
+    /// Chiều cao thanh công cụ + thanh dưới (thêm ở Nhiệm vụ 16).
+    static let chromeHeight: CGFloat = 0
+
+    let state: EditorState
+    let renderer = AnnotationRenderer()
+    var viewport = ViewportTransform(zoom: 1, offset: .zero)
+    /// Đang ở chế độ vừa cửa sổ: đổi kích thước cửa sổ thì vừa lại.
+    var fitMode = true
+
+    /// Nét đang vẽ hoặc đang được kéo/đổi kích thước (vẽ trực tiếp, không qua bộ đệm).
+    var transient: Annotation?
+    /// Nét đang được sửa: ẩn khỏi bộ đệm để không vẽ trùng.
+    var excludedID: UUID? {
+        didSet { if excludedID != oldValue { needsDisplay = true } }
+    }
+    var drag: CanvasDrag = .none
+    var spaceDown = false
+
+    private var cacheImage: CGImage?
+    private var cacheDoc: AnnotationDocument?
+    private var cacheExcluded: UUID?
+
+    init(state: EditorState) {
+        self.state = state
+        super.init(frame: CGRect(x: 0, y: 0, width: 900, height: 600))
+        wantsLayer = true
+        layerContentsRedrawPolicy = .onSetNeedsDisplay
+        observeState()
+    }
+
+    required init?(coder: NSCoder) { fatalError("không dùng") }
+
+    override var acceptsFirstResponder: Bool { true }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    /// Vẽ lại khi tài liệu, nét chọn hoặc công cụ đổi (kể cả đổi từ thanh công cụ SwiftUI).
+    private func observeState() {
+        withObservationTracking {
+            _ = state.document
+            _ = state.selection
+            _ = state.tool
+        } onChange: { [weak self] in
+            Task { @MainActor in
+                self?.needsDisplay = true
+                self?.window?.invalidateCursorRects(for: self!)
+                self?.observeState()
+            }
+        }
+    }
+
+    // MARK: - Toạ độ
+
+    var outputSize: CGSize { state.document.transform.outputSize }
+    var imageRectInView: CGRect {
+        CGRect(x: viewport.offset.x, y: viewport.offset.y - outputSize.height * viewport.zoom,
+               width: outputSize.width * viewport.zoom, height: outputSize.height * viewport.zoom)
+    }
+    func viewToSource(_ v: CGPoint) -> CGPoint { state.document.transform.toSource(viewport.toImage(v)) }
+    func sourceToView(_ p: CGPoint) -> CGPoint { viewport.toView(state.document.transform.toOutput(p)) }
+    /// Số pixel nguồn trên một điểm màn hình (dung sai hit-test).
+    var sourcePerPoint: CGFloat { 1 / viewport.zoom }
+
+    // MARK: - Thu phóng
+
+    private var maxFitZoom: CGFloat { 1 / (window?.backingScaleFactor ?? 2) }
+
+    func fitToWindow() {
+        fitMode = true
+        viewport = .fit(image: outputSize, in: bounds.size, maxZoom: maxFitZoom)
+        needsDisplay = true
+    }
+
+    func zoom(by factor: CGFloat, around anchor: CGPoint? = nil) {
+        fitMode = false
+        viewport = viewport.zoomed(by: factor, around: anchor ?? CGPoint(x: bounds.midX, y: bounds.midY))
+        needsDisplay = true
+    }
+
+    override func layout() {
+        super.layout()
+        if fitMode { fitToWindow() }
+    }
+
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        if fitMode { fitToWindow() }
+    }
+
+    override func magnify(with event: NSEvent) {
+        zoom(by: 1 + event.magnification, around: convert(event.locationInWindow, from: nil))
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+        if event.modifierFlags.contains(.command) {
+            zoom(by: event.scrollingDeltaY > 0 ? 1.1 : 1 / 1.1, around: convert(event.locationInWindow, from: nil))
+            return
+        }
+        fitMode = false
+        viewport.offset.x += event.scrollingDeltaX
+        viewport.offset.y -= event.scrollingDeltaY
+        needsDisplay = true
+    }
+
+    // MARK: - Vẽ
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let ctx = NSGraphicsContext.current?.cgContext else { return }
+        NSColor.underPageBackgroundColor.setFill()
+        bounds.fill()
+
+        let rect = imageRectInView
+        if let image = cachedImage() {
+            ctx.interpolationQuality = viewport.zoom >= 2 ? .none : .high
+            ctx.draw(image, in: rect)
+        }
+        NSColor.separatorColor.setStroke()
+        NSBezierPath(rect: rect.insetBy(dx: -0.5, dy: -0.5)).stroke()
+
+        if let transient {
+            ctx.saveGState()
+            ctx.clip(to: rect)
+            applySourceTransform(ctx)
+            if case let .redact(r) = transient.kind {
+                // Đang kéo vùng che: chỉ phủ xám; bộ lọc thật chạy khi thả chuột.
+                ctx.setFillColor(CGColor(gray: 0.5, alpha: 0.6))
+                ctx.fill(r.standardized)
+            } else {
+                renderer.draw(transient, in: ctx)
+            }
+            ctx.restoreGState()
+        }
+        drawSelection()
+        drawOverlays(ctx)
+    }
+
+    /// Hook cho các công cụ vẽ thêm lớp riêng (ví dụ khung cắt ở Nhiệm vụ 15).
+    func drawOverlays(_ ctx: CGContext) {}
+
+    /// Đưa context về toạ độ nguồn (gốc trên-trái ảnh gốc).
+    func applySourceTransform(_ ctx: CGContext) {
+        ctx.translateBy(x: viewport.offset.x, y: viewport.offset.y)
+        ctx.scaleBy(x: viewport.zoom, y: -viewport.zoom)
+        ctx.concatenate(state.document.transform.affine)
+    }
+
+    /// Bộ đệm ở kích thước đầu ra; chỉ dựng lại khi tài liệu hoặc nét bị ẩn đổi.
+    private func cachedImage() -> CGImage? {
+        let doc = state.document
+        if cacheImage == nil || cacheDoc != doc || cacheExcluded != excludedID {
+            var visible = doc
+            if let excludedID { visible.annotations.removeAll { $0.id == excludedID } }
+            cacheImage = renderer.render(visible, base: state.base)
+            cacheDoc = doc
+            cacheExcluded = excludedID
+        }
+        return cacheImage
+    }
+
+    // MARK: - Khung chọn và tay nắm
+
+    static let handleSize: CGFloat = 8
+
+    private func drawSelection() {
+        guard let selected = transient.flatMap({ $0.id == state.selection ? $0 : nil }) ?? state.selectedAnnotation else { return }
+        let b = AnnotationGeometry.bounds(of: selected)
+        guard !b.isNull else { return }
+        let corners = [CGPoint(x: b.minX, y: b.minY), CGPoint(x: b.maxX, y: b.minY),
+                       CGPoint(x: b.maxX, y: b.maxY), CGPoint(x: b.minX, y: b.maxY)].map(sourceToView)
+        let outline = NSBezierPath()
+        outline.move(to: corners[0])
+        corners.dropFirst().forEach { outline.line(to: $0) }
+        outline.close()
+        outline.lineWidth = 1
+        outline.setLineDash([4, 3], count: 2, phase: 0)
+        NSColor.controlAccentColor.setStroke()
+        outline.stroke()
+
+        for (_, p) in AnnotationGeometry.handles(of: selected) {
+            let v = sourceToView(p)
+            let r = CGRect(x: v.x - Self.handleSize / 2, y: v.y - Self.handleSize / 2, width: Self.handleSize, height: Self.handleSize)
+            NSColor.white.setFill()
+            r.fill()
+            NSColor.controlAccentColor.setStroke()
+            NSBezierPath(rect: r.insetBy(dx: 0.5, dy: 0.5)).stroke()
+        }
+    }
+
+    /// Tay nắm của nét đang chọn dưới điểm view (trong bán kính 6 điểm).
+    func handle(at v: CGPoint) -> Handle? {
+        guard let selected = state.selectedAnnotation else { return nil }
+        return AnnotationGeometry.handles(of: selected).first { hypot(sourceToView($0.value).x - v.x, sourceToView($0.value).y - v.y) <= 6 }?.key
+    }
+
+    // MARK: - Con trỏ
+
+    override func resetCursorRects() {
+        let cursor: NSCursor = switch state.tool {
+        case .select: .arrow
+        case .text: .iBeam
+        default: .crosshair
+        }
+        addCursorRect(bounds, cursor: spaceDown ? .openHand : cursor)
+    }
+}
+
+/// Thao tác chuột đang diễn ra trên canvas.
+enum CanvasDrag {
+    case none
+    case panning(last: CGPoint)
+    case creating(start: CGPoint)
+    case moving(original: Annotation, start: CGPoint)
+    case resizing(original: Annotation, handle: Handle)
+}
