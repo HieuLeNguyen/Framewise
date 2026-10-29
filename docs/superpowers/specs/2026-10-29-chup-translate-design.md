@@ -90,8 +90,8 @@ Mọi toạ độ là **toạ độ pixel ảnh gốc** như các chú thích kh
 | `ContrastColor` | ChupCore | Đen hoặc trắng theo độ sáng tương đối (WCAG) của nền. |
 | `AnnotationRenderer` (mở rộng) | ChupCore | Vẽ khối dịch: ô nền (bo góc 2 px) + chữ theo `TextFit`. Bỏ qua khi `showTranslation == false`. |
 | `TextRecognizer` | Chup/Translate | Bọc Vision `RecognizeTextRequest` (`.accurate`, tự đoán ngôn ngữ, sửa lỗi chính tả). Trả `[RecognizedLine]`. |
-| `Translator` | Chup/Translate | Đoán ngôn ngữ nguồn bằng `NLLanguageRecognizer`; kiểm tra `LanguageAvailability`; dịch theo lô bằng `TranslationSession(installedSource:target:)`. Thiếu gói thì nhờ `TranslationHost` hiện hộp thoại tải. |
-| `TranslationHost` | Chup/Translate | View SwiftUI ẩn gắn trong cửa sổ trình chỉnh sửa, dùng `.translationTask(configuration)` để macOS hiện hộp thoại tải gói rồi dịch. |
+| `Translator` | Chup/Translate | Đoán ngôn ngữ nguồn bằng `NLLanguageRecognizer`; kiểm tra `LanguageAvailability`; dịch theo lô qua `TranslationHost` (app hỗ trợ macOS 15, còn `TranslationSession(installedSource:)` chỉ có từ macOS 26). |
+| `TranslationHost` | Chup/Translate | View SwiftUI ẩn gắn trong cửa sổ trình chỉnh sửa. Mọi lần dịch đi qua `.translationTask(configuration)`; thiếu gói thì macOS tự hiện hộp thoại tải. |
 | `TranslateController` | Chup/Editor | Điều phối trong một trình chỉnh sửa: trạng thái (`idle`, `recognizing`, `translating`, `failed(message)`), huỷ, dựng khối dịch, commit. |
 | `EditorBars` (sửa) | Chup/Editor | Nút Dịch / nút gạt Gốc|Bản dịch; Copy chữ; dòng trạng thái. |
 | `CanvasInteraction`, `TextEditing` (sửa) | Chup/Editor | Chọn, di chuyển, đổi kích thước, sửa chữ dịch. |
@@ -126,7 +126,7 @@ Mọi toạ độ là **toạ độ pixel ảnh gốc** như các chú thích kh
 
 Trong bản Debug có sandbox thật, không có `network.client`:
 - `LanguageAvailability().status` trả đúng.
-- `.translationTask` hiện được hộp thoại tải gói; tải xong `TranslationSession(installedSource:target:)` dịch được.
+- `.translationTask` hiện được hộp thoại tải gói; tải xong thì `.translationTask` dịch được.
 - Vision `RecognizeTextRequest` nhận được chữ tiếng Anh, Nhật, Việt.
 
 Nếu sandbox chặn dịch: dừng lại và báo người dùng trước khi làm tiếp.
