@@ -1,181 +1,292 @@
 import AppKit
 import ChupCore
+import ImageIO
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Chồng thẻ ảnh thu nhỏ ở góc dưới-trái màn hình sau mỗi lần chụp.
+/// Chồng thẻ ảnh vừa chụp: một panel, thu gọn hoặc xoè thành cột, tự ẩn, kéo để đổi vị trí.
 @MainActor
 final class QuickOverlayController {
-    @MainActor private final class Card {
-        let model: CardModel
-        let panel: QuickOverlayPanel
-        var hideTask: Task<Void, Never>?
-        init(model: CardModel, panel: QuickOverlayPanel) {
-            self.model = model
-            self.panel = panel
-        }
-    }
-
-    private static let maxCards = 5
-    private static let margin: CGFloat = 16
-    private static let spacing: CGFloat = 10
-    private static let maxThumb = CGSize(width: 220, height: 160)
-    private static let autoHide: Duration = .seconds(6)
-
     private let output: OutputService
     private let history: HistoryStore?
-    private var cards: [Card] = []          // cũ nhất trước; thẻ mới nhất nằm dưới cùng
+    private let prefs: Preferences
+    private let model = StackModel()
+    private var stack = OverlayStack<CardModel>(limit: 20)
+    private let panel = QuickOverlayPanel()
+    private var host: StackHostingView!
     private var screen: NSScreen?
-    /// Bấm vào ảnh hoặc nút Chỉnh sửa trên thẻ.
+    private var hideTask: Task<Void, Never>?
+    private var outsideClickMonitor: Any?
+    private var dragOffset: CGPoint?
+
+    /// Bút chì trên thẻ.
     var onEdit: ((UUID) -> Void)?
 
-    init(output: OutputService, history: HistoryStore?) {
+    init(output: OutputService, history: HistoryStore?, prefs: Preferences) {
         self.output = output
         self.history = history
+        self.prefs = prefs
+        host = StackHostingView(rootView: StackView(model: model, cardActions: { [unowned self] in actions(for: $0) },
+                                                    actions: stackActions()))
+        host.sizingOptions = []
+        host.onHover = { [weak self] p in self?.hover(at: p) }
+        host.onEscape = { [weak self] in self?.collapse() }
+        panel.contentView = host
     }
 
-    func show(image: CGImage, item: HistoryItem?, result: OutputResult) {
-        if cards.isEmpty {
-            let mouse = NSEvent.mouseLocation
-            screen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main
-        }
-        let model = CardModel(image: image, item: item, result: result)
-        let panel = QuickOverlayPanel(size: Self.cardSize(for: image))
-        let card = Card(model: model, panel: panel)
-        let host = CardHostingView(rootView: ThumbnailCardView(model: model, actions: actions(for: card)))
-        host.onHoverChange = { [weak self] hovering in
-            model.isHovering = hovering
-            // Rê chuột giữ thẻ; rời chuột thì đếm lại từ đầu.
-            if hovering { card.hideTask?.cancel() } else { self?.scheduleHide(card) }
-        }
-        panel.contentView = host
+    // MARK: - Hiện
 
-        cards.append(card)
-        while cards.count > Self.maxCards { remove(cards[0]) }
-        layout(animatedExcept: card)
-        panel.alphaValue = 0
-        panel.orderFrontRegardless()
-        NSAnimationContext.runAnimationGroup { $0.duration = 0.2; panel.animator().alphaValue = 1 }
-        scheduleHide(card)
-        #if DEBUG
-        if ProcessInfo.processInfo.environment["CHUP_SELFTEST_HOVER"] != nil { host.onHoverChange?(true) }
-        #endif
+    func show(image: CGImage, item: HistoryItem?, result: OutputResult) {
+        add(CardModel(image: image, item: item, fileURL: result.fileURL, saveError: result.error?.localizedDescription))
+    }
+
+    /// Dựng lại chồng từ tối đa 20 ảnh của 24 giờ qua trong lịch sử.
+    func showRecent() async {
+        guard let history else { return }
+        let cutoff = Date().addingTimeInterval(-86_400)
+        let recent = await history.items.filter { $0.createdAt >= cutoff }.prefix(20).reversed()
+        stack.removeAll()
+        for item in recent {
+            let fileURL = item.exportedPath.map { URL(fileURLWithPath: $0) }
+            let fileExists = fileURL.map { FileManager.default.fileExists(atPath: $0.path) } ?? false
+            let url = fileExists ? fileURL! : await history.imageURL(for: item.id)
+            guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),
+                  let image = CGImageSourceCreateImageAtIndex(src, 0, nil) else { continue }
+            stack.push(CardModel(image: image, item: item, fileURL: fileExists ? fileURL : nil))
+        }
+        guard !stack.isEmpty else { return }
+        pickScreen()
+        refresh(animated: false)
+        present()
+    }
+
+    var hasRecent: Bool { !stack.isEmpty }
+
+    private func add(_ card: CardModel) {
+        if stack.isEmpty || !panel.isVisible { stack.removeAll(); pickScreen() }
+        stack.push(card)
+        model.isExpanded = false
+        refresh(animated: panel.isVisible)
+        present()
+    }
+
+    private func pickScreen() {
+        let mouse = NSEvent.mouseLocation
+        screen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main
+    }
+
+    private func present() {
+        // Đang mờ dần để ẩn mà có ảnh mới: huỷ việc ẩn (hàm hoàn tất kiểm tra alpha == 0).
+        if panel.isVisible { panel.alphaValue = 1 }
+        if !panel.isVisible {
+            panel.alphaValue = 0
+            panel.orderFrontRegardless()
+            NSAnimationContext.runAnimationGroup { $0.duration = 0.2; panel.animator().alphaValue = 1 }
+        }
+        scheduleHide()
     }
 
     // MARK: - Bố cục
 
-    private static func cardSize(for image: CGImage) -> CGSize {
-        let w = CGFloat(image.width), h = CGFloat(image.height)
-        let scale = min(maxThumb.width / w, maxThumb.height / h, 1)
-        // Đủ rộng cho các nút khi rê chuột, kể cả ảnh rất hẹp
-        return CGSize(width: max(140, (w * scale).rounded()) + 8, height: max(100, (h * scale).rounded()) + 8)
+    private var visibleFrame: CGRect {
+        let s = (screen.flatMap { s in NSScreen.screens.contains(s) ? s : nil }) ?? NSScreen.main
+        return s?.visibleFrame ?? .zero
     }
 
-    private func layout(animatedExcept newCard: Card? = nil) {
-        guard let visible = (screen ?? NSScreen.main)?.visibleFrame else { return }
-        var y = visible.minY + Self.margin
-        for card in cards.reversed() {
-            let frame = CGRect(origin: CGPoint(x: visible.minX + Self.margin, y: y), size: card.panel.frame.size)
-            if card === newCard {
-                card.panel.setFrame(frame, display: false)
-            } else {
-                NSAnimationContext.runAnimationGroup { $0.duration = 0.2; card.panel.animator().setFrame(frame, display: true) }
-            }
-            y = frame.maxY + Self.spacing
+    private func panelSize() -> CGSize {
+        let p = StackLayout.padding
+        if model.isExpanded {
+            let width = (stack.items.map(\.cardSize.width).max() ?? 200) + p * 2 + 12
+            let content = stack.items.map(\.cardSize.height).reduce(0, +) + StackLayout.spacing * CGFloat(max(stack.count - 1, 0))
+            return CGSize(width: width, height: min(content + StackLayout.header + 6 + p * 2, visibleFrame.height - 32))
+        }
+        guard let top = stack.top else { return .zero }
+        let peeks = CGFloat(min(stack.count - 1, StackLayout.maxPeeks)) * StackLayout.peek
+        return CGSize(width: top.cardSize.width + p * 2, height: top.cardSize.height + peeks + p * 2)
+    }
+
+    private func refresh(animated: Bool) {
+        model.cards = stack.items
+        model.position = prefs.overlayPosition
+        model.autoSave = prefs.autoSave
+        guard !stack.isEmpty else { return hideNow() }
+        let frame = prefs.overlayPosition.frame(for: panelSize(), in: visibleFrame)
+        if animated {
+            NSAnimationContext.runAnimationGroup { $0.duration = 0.2; panel.animator().setFrame(frame, display: true) }
+        } else {
+            panel.setFrame(frame, display: true)
         }
     }
 
-    // MARK: - Tự ẩn
+    // MARK: - Rê chuột, tự ẩn
 
-    private func scheduleHide(_ card: Card) {
-        card.hideTask?.cancel()
-        card.hideTask = Task { [weak self, weak card] in
-            try? await Task.sleep(for: Self.autoHide)
-            guard !Task.isCancelled, let self, let card else { return }
-            self.dismiss(card)
+    private func hover(at p: CGPoint?) {
+        model.panelHovering = p != nil
+        if let p {
+            // Thu gọn thì rê ở đâu trên chồng cũng là thẻ trên cùng.
+            model.hoveredID = model.isExpanded ? model.cardFrames.first { $0.value.contains(p) }?.key : model.top?.id
+            hideTask?.cancel()
+        } else {
+            model.hoveredID = nil
+            scheduleHide()
         }
     }
 
-    private func dismiss(_ card: Card) {
-        card.hideTask?.cancel()
-        NSAnimationContext.runAnimationGroup({ $0.duration = 0.2; card.panel.animator().alphaValue = 0 }) { [weak self] in
+    private func scheduleHide() {
+        hideTask?.cancel()
+        let seconds = prefs.overlayAutoHide
+        guard seconds > 0, !model.isExpanded, !model.panelHovering else { return }
+        hideTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(seconds))
+            guard !Task.isCancelled else { return }
+            self?.hideNow()
+        }
+    }
+
+    private func hideNow() {
+        hideTask?.cancel()
+        stopOutsideMonitor()
+        guard panel.isVisible else { stack.removeAll(); model.cards = []; return }
+        NSAnimationContext.runAnimationGroup({ $0.duration = 0.2; panel.animator().alphaValue = 0 }) { [weak self] in
             MainActor.assumeIsolated {
-                self?.remove(card)
-                self?.layout()
+                guard let self, self.panel.alphaValue == 0 else { return }
+                self.panel.orderOut(nil)
+                self.stack.removeAll()
+                self.model.cards = []
+                self.model.isExpanded = false
             }
         }
     }
 
-    private func remove(_ card: Card) {
-        card.hideTask?.cancel()
-        card.panel.orderOut(nil)
-        cards.removeAll { $0 === card }
+    // MARK: - Xoè / thu gọn / kéo
+
+    private func stackActions() -> StackActions {
+        StackActions(
+            expand: { [weak self] in self?.expand() },
+            collapse: { [weak self] in self?.collapse() },
+            dragChanged: { [weak self] in self?.dragChanged() },
+            dragEnded: { [weak self] in self?.dragEnded() }
+        )
     }
 
-    // MARK: - Thao tác
+    private func expand() {
+        guard stack.count > 1 else { return }
+        model.isExpanded = true
+        hideTask?.cancel()
+        refresh(animated: true)
+        panel.makeKey()
+        panel.makeFirstResponder(host)
+        // Bấm ra ngoài thì gập lại (chỉ theo dõi chuột, không cần quyền Trợ năng).
+        outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
+            MainActor.assumeIsolated { self?.collapse() }
+        }
+    }
 
-    private func actions(for card: Card) -> CardActions {
+    private func collapse() {
+        guard model.isExpanded else { return }
+        stopOutsideMonitor()
+        model.isExpanded = false
+        refresh(animated: true)
+        panel.resignKey()
+        scheduleHide()
+    }
+
+    private func stopOutsideMonitor() {
+        if let outsideClickMonitor { NSEvent.removeMonitor(outsideClickMonitor) }
+        outsideClickMonitor = nil
+    }
+
+    private func dragChanged() {
+        let mouse = NSEvent.mouseLocation
+        if dragOffset == nil { dragOffset = CGPoint(x: mouse.x - panel.frame.minX, y: mouse.y - panel.frame.minY) }
+        guard let off = dragOffset else { return }
+        panel.setFrameOrigin(CGPoint(x: mouse.x - off.x, y: mouse.y - off.y))
+    }
+
+    /// Thả: hít vào vị trí gần nhất trên màn hình đang thả và nhớ lại.
+    private func dragEnded() {
+        dragOffset = nil
+        let center = CGPoint(x: panel.frame.midX, y: panel.frame.midY)
+        screen = NSScreen.screens.first { $0.frame.contains(center) } ?? screen
+        prefs.overlayPosition = OverlayPosition.nearest(to: center, size: panel.frame.size, in: visibleFrame)
+        refresh(animated: true)
+    }
+
+    #if DEBUG
+    func selftestExpand() { expand() }
+    func selftestHover(_ on: Bool) { hover(at: on ? CGPoint(x: 40, y: 40) : nil) }
+    #endif
+
+    // MARK: - Thao tác trên thẻ
+
+    private func actions(for card: CardModel) -> CardActions {
         CardActions(
-            copy: { [weak self] in
-                self?.output.copyToClipboard(card.model.image)
-                self?.dismiss(card)
-            },
-            saveAs: { [weak self] in self?.saveAs(card) },
-            showInFinder: { [weak self] in
-                guard let url = card.model.fileURL else { return }
+            copy: { [weak self] in self?.output.copyToClipboard(card.image) },
+            save: { [weak self] in self?.save(card) },
+            showInFinder: {
+                guard let url = card.fileURL else { return }
                 NSWorkspace.shared.activateFileViewerSelecting([url.resolvingSymlinksInPath()])
-                self?.dismiss(card)
             },
             delete: { [weak self] in self?.delete(card) },
-            close: { [weak self] in self?.dismiss(card) },
+            close: { [weak self] in self?.remove(card) },
             chooseFolder: { [weak self] in self?.retrySave(card) },
             edit: { [weak self] in
-                guard let id = card.model.item?.id else { return }
-                self?.dismiss(card)
+                guard let id = card.item?.id else { return }
+                self?.collapse()
                 self?.onEdit?(id)
             }
         )
     }
 
-    private func saveAs(_ card: Card) {
-        card.hideTask?.cancel()
-        let panel = NSSavePanel()
-        panel.allowedContentTypes = [.png, .jpeg]
-        panel.canCreateDirectories = true
-        panel.nameFieldStringValue = card.model.fileURL?.lastPathComponent
-            ?? "\(FileNamer.baseName(for: Date())).png"
+    private func remove(_ card: CardModel) {
+        stack.remove(id: card.id)
+        if stack.count <= 1 { model.isExpanded = false; stopOutsideMonitor() }
+        refresh(animated: true)
+    }
+
+    /// Tắt tự lưu: lưu vào thư mục lưu. Ngược lại: Lưu thành… chọn chỗ khác.
+    private func save(_ card: CardModel) {
+        if !prefs.autoSave, card.fileURL == nil {
+            Task { await saveToFolder(card) }
+            return
+        }
+        hideTask?.cancel()
+        let savePanel = NSSavePanel()
+        savePanel.allowedContentTypes = [.png, .jpeg]
+        savePanel.canCreateDirectories = true
+        savePanel.nameFieldStringValue = card.fileURL?.lastPathComponent ?? "\(FileNamer.baseName(for: Date())).png"
         NSApp.activate()
-        guard panel.runModal() == .OK, let url = panel.url else { return scheduleHide(card) }
+        guard savePanel.runModal() == .OK, let url = savePanel.url else { return scheduleHide() }
         let format: ImageFormat = url.pathExtension.lowercased() == "png" ? .png : .jpg
         do {
-            try ImageEncoder.data(from: card.model.image, format: format).write(to: url, options: .atomic)
-            dismiss(card)
+            try ImageEncoder.data(from: card.image, format: format).write(to: url, options: .atomic)
         } catch {
-            card.model.saveError = error.localizedDescription
-            scheduleHide(card)
+            card.saveError = error.localizedDescription
+        }
+        scheduleHide()
+    }
+
+    private func saveToFolder(_ card: CardModel) async {
+        let result = await output.saveFile(card.image)
+        card.fileURL = result.fileURL
+        card.saveError = result.error?.localizedDescription
+        if let id = card.item?.id, let url = result.fileURL { try? await history?.setExportedURL(url, for: id) }
+    }
+
+    private func delete(_ card: CardModel) {
+        remove(card)
+        Task {
+            if let url = card.fileURL { try? await output.deleteFile(url) }
+            if let id = card.item?.id { try? await history?.remove(id) }
         }
     }
 
-    private func delete(_ card: Card) {
-        let model = card.model
-        dismiss(card)
+    private func retrySave(_ card: CardModel) {
+        hideTask?.cancel()
+        guard output.folders.chooseFolder() else { return scheduleHide() }
         Task {
-            if let url = model.fileURL { try? await output.deleteFile(url) }
-            if let id = model.item?.id { try? await history?.remove(id) }
-        }
-    }
-
-    private func retrySave(_ card: Card) {
-        card.hideTask?.cancel()
-        guard output.folders.chooseFolder() else { return scheduleHide(card) }
-        Task {
-            let result = await output.saveFile(card.model.image)
-            card.model.fileURL = result.fileURL
-            card.model.saveError = result.error?.localizedDescription
-            if let id = card.model.item?.id, let url = result.fileURL {
-                try? await history?.setExportedURL(url, for: id)
-            }
-            scheduleHide(card)
+            await saveToFolder(card)
+            scheduleHide()
         }
     }
 }

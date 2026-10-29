@@ -29,13 +29,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let output = OutputService(prefs: prefs, folders: FolderAccess(prefs: prefs))
         let coordinator = CaptureCoordinator(prefs: prefs, engine: CaptureEngine(), output: output, history: history)
         coordinator.onNeedsPermission = { [weak self] in self?.askForScreenRecording() }
-        let quickOverlay = QuickOverlayController(output: output, history: history)
+        let quickOverlay = QuickOverlayController(output: output, history: history, prefs: prefs)
         let editors = history.map { EditorCoordinator(prefs: prefs, history: $0, output: output) }
         quickOverlay.onEdit = { id in Task { await editors?.open(id) } }
         coordinator.onCaptured = { [prefs] image, item, result in
-            if prefs.openEditorAfterCapture, let item, let editors {
-                Task { await editors.open(item.id) }
-            } else {
+            switch prefs.afterCapture {
+            case .editor where item != nil && editors != nil:
+                Task { await editors?.open(item!.id) }
+            case .nothing:
+                break
+            default:
                 quickOverlay.show(image: image, item: item, result: result)
             }
         }
@@ -62,8 +65,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if ProcessInfo.processInfo.environment["CHUP_SELFTEST"] == "editor" {
             Task { await openSelftestEditor() }
         }
+        if ProcessInfo.processInfo.environment["CHUP_SELFTEST"] == "stack" {
+            Task { await openSelftestStack() }
+        }
         // Tự kiểm thử: CHUP_SELFTEST=region|window mở thẳng chế độ chọn sau 1 giây (chỉ bản Debug).
-        if let mode = ProcessInfo.processInfo.environment["CHUP_SELFTEST"], mode != "editor" {
+        if let mode = ProcessInfo.processInfo.environment["CHUP_SELFTEST"], mode != "editor", mode != "stack" {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
                 self?.capture(mode == "window" ? .window : .region)
             }
@@ -91,6 +97,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     #if DEBUG
+    /// 5 ảnh mẫu khác màu vào chồng thẻ; CHUP_SELFTEST_STACK=expand|hover để xoè hoặc giả lập rê chuột.
+    private func openSelftestStack() async {
+        guard let quickOverlay else { return }
+        for i in 0..<5 {
+            guard let ctx = CGContext(data: nil, width: 1200, height: 750 + i * 60, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { continue }
+            ctx.setFillColor(CGColor(srgbRed: CGFloat(i) / 5, green: 0.5, blue: 1 - CGFloat(i) / 5, alpha: 1))
+            ctx.fill(CGRect(x: 0, y: 0, width: 1200, height: 750 + i * 60))
+            let text = TextLayout.attributed("Ảnh \(i + 1)", fontSize: 200, color: CGColor(gray: 1, alpha: 1))
+            ctx.textPosition = CGPoint(x: 80, y: 260)
+            CTLineDraw(CTLineCreateWithAttributedString(text), ctx)
+            guard let image = ctx.makeImage() else { continue }
+            let item = try? await history?.add(image: image, exportedURL: nil)
+            quickOverlay.show(image: image, item: item, result: OutputResult(fileURL: nil, error: nil))
+            try? await Task.sleep(for: .milliseconds(150))
+        }
+        switch ProcessInfo.processInfo.environment["CHUP_SELFTEST_STACK"] {
+        case "expand": quickOverlay.selftestExpand()
+        case "hover": quickOverlay.selftestHover(true)
+        default: break
+        }
+    }
+
     /// Ảnh mẫu 1600×1000 (dải màu + chữ) thêm vào lịch sử rồi mở trình chỉnh sửa.
     private func openSelftestEditor() async {
         guard let history, let editors,

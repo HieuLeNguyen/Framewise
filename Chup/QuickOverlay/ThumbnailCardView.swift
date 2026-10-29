@@ -2,23 +2,30 @@ import ChupCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Trạng thái một thẻ ảnh thu nhỏ.
+/// Một ảnh vừa chụp trong chồng thẻ.
 @MainActor @Observable
-final class CardModel {
+final class CardModel: Identifiable {
+    let id = UUID()
     let image: CGImage
     let thumbnail: NSImage
     let item: HistoryItem?
     var fileURL: URL?
     var saveError: String?
-    var isHovering = false
 
-    init(image: CGImage, item: HistoryItem?, result: OutputResult) {
+    init(image: CGImage, item: HistoryItem?, fileURL: URL?, saveError: String? = nil) {
         self.image = image
         let thumb = (try? ImageEncoder.thumbnail(from: image, maxWidth: 480)) ?? image
         thumbnail = NSImage(cgImage: thumb, size: NSSize(width: thumb.width, height: thumb.height))
         self.item = item
-        fileURL = result.fileURL
-        saveError = result.error?.localizedDescription
+        self.fileURL = fileURL
+        self.saveError = saveError
+    }
+
+    /// Kích thước thẻ (điểm): ảnh vừa khung 220×160, đủ rộng cho các nút.
+    var cardSize: CGSize {
+        let w = CGFloat(image.width), h = CGFloat(image.height)
+        let scale = min(220 / w, 160 / h, 1)
+        return CGSize(width: max(150, (w * scale).rounded()) + 8, height: max(104, (h * scale).rounded()) + 8)
     }
 
     /// Kéo ra ngoài: file đã lưu nếu có, không thì ảnh PNG trong bộ nhớ.
@@ -35,10 +42,10 @@ final class CardModel {
     }
 }
 
-/// Các thao tác của thẻ, do QuickOverlayController cung cấp.
+/// Các thao tác của một thẻ.
 struct CardActions {
     var copy: () -> Void
-    var saveAs: () -> Void
+    var save: () -> Void          // "Lưu" khi tắt tự lưu, hoặc "Lưu thành…"
     var showInFinder: () -> Void
     var delete: () -> Void
     var close: () -> Void
@@ -48,6 +55,9 @@ struct CardActions {
 
 struct ThumbnailCardView: View {
     let model: CardModel
+    let isHovering: Bool
+    /// Tự lưu đang tắt và ảnh chưa có file: nút chính là "Lưu".
+    let needsSave: Bool
     let actions: CardActions
 
     var body: some View {
@@ -57,17 +67,14 @@ struct ThumbnailCardView: View {
                 .aspectRatio(contentMode: .fit)
                 .clipShape(RoundedRectangle(cornerRadius: 8))
 
-            if model.isHovering {
+            if isHovering {
                 RoundedRectangle(cornerRadius: 8).fill(.black.opacity(0.45))
                 VStack(spacing: 6) {
-                    if model.item != nil {
-                        Button("Chỉnh sửa", action: actions.edit)
-                    }
                     Button("Copy", action: actions.copy)
-                    Button("Lưu thành…", action: actions.saveAs)
+                    Button(needsSave ? "Lưu" : "Lưu thành…", action: actions.save)
                 }
                 .buttonStyle(CardButtonStyle())
-                hoverCorners
+                corners
             }
 
             if let error = model.saveError {
@@ -75,8 +82,7 @@ struct ThumbnailCardView: View {
                     Spacer()
                     VStack(spacing: 4) {
                         Text("Không lưu được file").font(.caption.bold())
-                        Button("Chọn thư mục khác", action: actions.chooseFolder)
-                            .buttonStyle(CardButtonStyle())
+                        Button("Chọn thư mục khác", action: actions.chooseFolder).buttonStyle(CardButtonStyle())
                     }
                     .help(error)
                     .frame(maxWidth: .infinity)
@@ -89,22 +95,20 @@ struct ThumbnailCardView: View {
         .padding(4)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 11))
         .contentShape(Rectangle())
-        .onTapGesture { if model.item != nil { actions.edit() } }
         .onDrag { model.itemProvider() }
-        .animation(.easeOut(duration: 0.15), value: model.isHovering)
+        .animation(.easeOut(duration: 0.15), value: isHovering)
     }
 
-    private var hoverCorners: some View {
+    private var corners: some View {
         VStack {
             HStack {
                 iconButton("xmark", "Đóng", actions.close)
                 Spacer()
+                if model.item != nil { iconButton("pencil", "Chỉnh sửa", actions.edit) }
             }
             Spacer()
             HStack {
-                if model.fileURL != nil {
-                    iconButton("folder", "Hiện trong Finder", actions.showInFinder)
-                }
+                if model.fileURL != nil { iconButton("folder", "Hiện trong Finder", actions.showInFinder) }
                 Spacer()
                 iconButton("trash", "Xoá", actions.delete)
             }
@@ -116,7 +120,7 @@ struct ThumbnailCardView: View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 11, weight: .semibold))
-                .frame(width: 22, height: 22)
+                .frame(width: 24, height: 24)
                 .background(.black.opacity(0.6), in: Circle())
                 .foregroundStyle(.white)
         }
@@ -125,7 +129,7 @@ struct ThumbnailCardView: View {
     }
 }
 
-private struct CardButtonStyle: ButtonStyle {
+struct CardButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: 12, weight: .medium))
