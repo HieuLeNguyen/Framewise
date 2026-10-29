@@ -6,6 +6,12 @@ import Foundation
 /// Mọi hàm `draw…` nhận context đã đặt **gốc trên-trái theo toạ độ nguồn**.
 public final class AnnotationRenderer: @unchecked Sendable {
     let lock = NSLock()
+    /// Bộ đệm kết quả che thông tin (giữ tối đa `redactCacheLimit` mục, bỏ mục cũ nhất).
+    var redactCache: [RedactKey: CGImage] = [:]
+    var redactOrder: [RedactKey] = []
+    let redactCacheLimit = 32
+    /// Số lần thực sự chạy bộ lọc che; để test kiểm tra bộ đệm.
+    var redactComputeCount = 0
 
     public init() {}
 
