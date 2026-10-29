@@ -59,6 +59,8 @@ struct ThumbnailCardView: View {
     /// Tự lưu đang tắt và ảnh chưa có file: nút chính là "Lưu".
     let needsSave: Bool
     let actions: CardActions
+    /// Bấm vào ảnh (không trúng nút): thẻ trên cùng dùng để xoè chồng.
+    var onTap: (() -> Void)?
 
     var body: some View {
         ZStack {
@@ -95,6 +97,7 @@ struct ThumbnailCardView: View {
         .padding(4)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 11))
         .contentShape(Rectangle())
+        .onTapGesture { onTap?() }
         .onDrag { model.itemProvider() }
         .animation(.easeOut(duration: 0.15), value: isHovering)
     }

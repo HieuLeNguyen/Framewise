@@ -25,7 +25,7 @@ Ràng buộc bảo mật của Giai đoạn 1 giữ nguyên: không thêm quyề
   - **Bút chì** ở góc trên-phải để mở trình chỉnh sửa (chỉ hiện khi mục có trong lịch sử).
   - Nút **Copy**, **Lưu thành…** (hoặc **Lưu** khi tự động lưu đang tắt), **Hiện trong Finder** (khi đã có file), **Xoá**, **Đóng (×)**.
   - **Thanh cầm** (vạch ngang nhỏ) phía trên chồng để kéo đổi vị trí.
-- Bấm vào ảnh thì không làm gì; kéo ảnh ra ngoài thì thả file (như hiện nay).
+- Bấm vào thẻ trên cùng (chỗ không có nút) thì **xoè** khi có từ 2 thẻ; chỉ 1 thẻ thì không làm gì. Kéo ảnh ra ngoài thì thả file (như hiện nay).
 - Bấm **huy hiệu số lượng** hoặc phần ló ra của các thẻ phía sau thì **xoè**.
 
 ### 2.2 Chồng thẻ xoè thành cột
@@ -121,7 +121,7 @@ SwiftUI `Settings` scene, dạng nhiều tab:
 
 - [ ] Chụp 5 lần liên tiếp: một chồng có huy hiệu "5", thấy 2 thẻ ló phía sau
 - [ ] Bấm huy hiệu: xoè thành cột; Esc / bấm ra ngoài gập lại
-- [ ] Bút chì mở trình chỉnh sửa; bấm ảnh không mở
+- [ ] Bút chì mở trình chỉnh sửa; bấm vào thẻ thì xoè chồng, không mở trình chỉnh sửa
 - [ ] Kéo thanh cầm sang góc trên-phải: hít vào đúng góc; lần chụp sau xuất hiện ở đó
 - [ ] Dock đặt bên trái/phải/dưới: chồng không bị Dock che
 - [ ] Tắt tự động lưu: chụp không tạo file; nút "Lưu" trên thẻ tạo file

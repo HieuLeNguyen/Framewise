@@ -69,7 +69,7 @@ struct StackView: View {
                         .offset(y: (up ? -1 : 1) * StackLayout.peek * depth)
                         .onTapGesture(perform: actions.expand)
                 }
-                card(top)
+                card(top, onTap: model.cards.count > 1 ? actions.expand : nil)
             }
             .overlay(alignment: model.position.isTrailing ? .topLeading : .topTrailing) {
                 if model.cards.count > 1 {
@@ -124,9 +124,9 @@ struct StackView: View {
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
     }
 
-    private func card(_ c: CardModel) -> some View {
+    private func card(_ c: CardModel, onTap: (() -> Void)? = nil) -> some View {
         ThumbnailCardView(model: c, isHovering: model.hoveredID == c.id,
-                          needsSave: !model.autoSave && c.fileURL == nil, actions: cardActions(c))
+                          needsSave: !model.autoSave && c.fileURL == nil, actions: cardActions(c), onTap: onTap)
             .frame(width: c.cardSize.width, height: c.cardSize.height)
             .background(GeometryReader { g in
                 Color.clear.preference(key: CardFramesKey.self, value: [c.id: g.frame(in: .named("stack"))])
