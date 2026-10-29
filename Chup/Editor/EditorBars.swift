@@ -16,6 +16,7 @@ struct EditorActions {
     var applyCrop: () -> Void
     var cancelCrop: () -> Void
     var focusCanvas: () -> Void
+    var openSettings: () -> Void
     var dragView: () -> NSView
 }
 
@@ -75,6 +76,9 @@ struct EditorToolbar: View {
                 .buttonStyle(ToolButtonStyle(selected: false)).disabled(!state.canUndo).help("Hoàn tác (⌘Z)")
             Button(action: actions.redo) { Image(systemName: "arrow.uturn.forward").frame(width: 28, height: 28) }
                 .buttonStyle(ToolButtonStyle(selected: false)).disabled(!state.canRedo).help("Làm lại (⇧⌘Z)")
+            Divider().frame(height: 18).padding(.horizontal, 4)
+            Button(action: actions.openSettings) { Image(systemName: "gearshape").frame(width: 28, height: 28) }
+                .buttonStyle(ToolButtonStyle(selected: false)).help("Cài đặt")
         }
         .padding(.horizontal, 10)
         .frame(height: EditorBarsLayout.toolbarHeight)

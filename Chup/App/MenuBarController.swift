@@ -5,6 +5,8 @@ import AppKit
 final class MenuBarController: NSObject {
     private let statusItem: NSStatusItem
     private let onCapture: (CaptureCoordinator.Mode) -> Void
+    var onShowRecent: (() -> Void)?
+    var onSettings: (() -> Void)?
 
     init(hotkeysFailed: Bool, onCapture: @escaping (CaptureCoordinator.Mode) -> Void) {
         self.onCapture = onCapture
@@ -21,6 +23,11 @@ final class MenuBarController: NSObject {
         menu.addItem(item("Chụp vùng", #selector(captureRegion), shortcut: "4"))
         menu.addItem(item("Chụp cửa sổ", #selector(captureWindow)))
         menu.addItem(item("Chụp toàn màn hình", #selector(captureFullScreen), shortcut: "3"))
+        menu.addItem(.separator())
+        menu.addItem(item("Hiện ảnh vừa chụp", #selector(showRecent)))
+        let settings = NSMenuItem(title: "Cài đặt…", action: #selector(openSettings), keyEquivalent: ",")
+        settings.target = self
+        menu.addItem(settings)
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Thoát Chụp", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
         statusItem.menu = menu
@@ -41,6 +48,8 @@ final class MenuBarController: NSObject {
     @objc private func captureRegion() { onCapture(.region) }
     @objc private func captureWindow() { onCapture(.window) }
     @objc private func captureFullScreen() { onCapture(.fullScreen) }
+    @objc private func showRecent() { onShowRecent?() }
+    @objc private func openSettings() { onSettings?() }
 
     @objc private func showHotkeyHelp() {
         let alert = NSAlert()

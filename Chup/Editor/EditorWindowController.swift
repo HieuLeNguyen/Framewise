@@ -10,6 +10,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
     let saver: EditorSaver
     private let output: OutputService
     var onClose: (() -> Void)?
+    var onOpenSettings: (() -> Void)?
     private var closeConfirmed = false
 
     init(state: EditorState, saver: EditorSaver, output: OutputService) {
@@ -109,6 +110,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
             applyCrop: { [weak self] in self?.canvas.applyCrop(); self?.focusCanvas() },
             cancelCrop: { [weak self] in self?.canvas.cancelCrop(); self?.focusCanvas() },
             focusCanvas: { [weak self] in self?.focusCanvas() },
+            openSettings: { [weak self] in self?.onOpenSettings?() },
             dragView: { [weak self] in
                 let v = DragSourceView(frame: CGRect(x: 0, y: 0, width: 64, height: 28))
                 v.makeFile = { self?.saver.temporaryFile() }

@@ -5,7 +5,7 @@ struct ChupApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     var body: some Scene {
-        // Cửa sổ Cài đặt sẽ được thêm ở Nhiệm vụ 16
+        // Cửa sổ Cài đặt là SettingsWindowController (NSWindow riêng); scene này chỉ để App có body.
         Settings { EmptyView() }
     }
 }

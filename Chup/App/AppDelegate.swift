@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var coordinator: CaptureCoordinator?
     private var quickOverlay: QuickOverlayController?
     private var editors: EditorCoordinator?
+    private var settings: SettingsWindowController?
     private let hotkeys = HotkeyService()
     private var purgeTimer: Timer?
 
@@ -26,7 +27,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .appendingPathComponent("History", isDirectory: true)
         history = try? HistoryStore(directory: historyDir)
 
-        let output = OutputService(prefs: prefs, folders: FolderAccess(prefs: prefs))
+        let folders = FolderAccess(prefs: prefs)
+        let output = OutputService(prefs: prefs, folders: folders)
+        let settingsModel = SettingsModel(prefs: prefs, folders: folders, history: history)
+        settingsModel.onRetentionChanged = { [weak self] in self?.purgeHistory() }
+        settings = SettingsWindowController(model: settingsModel)
         let coordinator = CaptureCoordinator(prefs: prefs, engine: CaptureEngine(), output: output, history: history)
         coordinator.onNeedsPermission = { [weak self] in self?.askForScreenRecording() }
         let quickOverlay = QuickOverlayController(output: output, history: history, prefs: prefs)
@@ -59,17 +64,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menuBar = MenuBarController(hotkeysFailed: !failed.isEmpty) { [weak self] mode in
             self?.capture(mode)
         }
+        menuBar?.onShowRecent = { Task { await quickOverlay.showRecent() } }
+        menuBar?.onSettings = { [weak self] in self?.settings?.show() }
+        editors?.onOpenSettings = { [weak self] in self?.settings?.show() }
 
         purgeHistory()
         #if DEBUG
         if ProcessInfo.processInfo.environment["CHUP_SELFTEST"] == "editor" {
             Task { await openSelftestEditor() }
         }
+        if ProcessInfo.processInfo.environment["CHUP_SELFTEST"] == "settings" { settings?.show() }
         if ProcessInfo.processInfo.environment["CHUP_SELFTEST"] == "stack" {
             Task { await openSelftestStack() }
         }
         // Tự kiểm thử: CHUP_SELFTEST=region|window mở thẳng chế độ chọn sau 1 giây (chỉ bản Debug).
-        if let mode = ProcessInfo.processInfo.environment["CHUP_SELFTEST"], mode != "editor", mode != "stack" {
+        if let mode = ProcessInfo.processInfo.environment["CHUP_SELFTEST"], !["editor", "stack", "settings"].contains(mode) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
                 self?.capture(mode == "window" ? .window : .region)
             }

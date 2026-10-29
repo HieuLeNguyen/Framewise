@@ -9,6 +9,8 @@ final class EditorCoordinator {
     private let history: HistoryStore
     private let output: OutputService
     private var windows: [UUID: EditorWindowController] = [:]
+    /// Nút bánh răng trên thanh công cụ.
+    var onOpenSettings: (() -> Void)?
 
     init(prefs: Preferences, history: HistoryStore, output: OutputService) {
         self.prefs = prefs
@@ -60,6 +62,7 @@ final class EditorCoordinator {
         state.notice = notice
         let saver = EditorSaver(state: state, history: history, output: output, prefs: prefs)
         let controller = EditorWindowController(state: state, saver: saver, output: output)
+        controller.onOpenSettings = onOpenSettings
         controller.onClose = { [weak self] in self?.windows[itemID] = nil }
         windows[itemID] = controller
         controller.bringToFront()
