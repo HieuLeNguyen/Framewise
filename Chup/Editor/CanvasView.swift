@@ -22,6 +22,10 @@ final class CanvasView: NSView {
     }
     var drag: CanvasDrag = .none
     var spaceDown = false
+    /// Khung cắt đang chỉnh (toạ độ nguồn), chỉ có khi ở công cụ Cắt.
+    var cropDraft: CGRect?
+    /// Khoá bố cục lần trước: đổi khung cắt/xoay/lật hoặc vào/ra công cụ Cắt thì vừa lại cửa sổ.
+    private var layoutKey: String = ""
     /// Ô gõ chữ đang mở (Nhiệm vụ 14).
     var textEditor: TextEditorSession?
 
@@ -50,6 +54,7 @@ final class CanvasView: NSView {
             _ = state.tool
         } onChange: { [weak self] in
             Task { @MainActor in
+                self?.refitIfGeometryChanged()
                 self?.needsDisplay = true
                 self?.window?.invalidateCursorRects(for: self!)
                 self?.observeState()
@@ -59,17 +64,35 @@ final class CanvasView: NSView {
 
     // MARK: - Toạ độ
 
-    var outputSize: CGSize { state.document.transform.outputSize }
+    var isCropping: Bool { state.tool == .crop && !state.readOnly }
+    /// Tài liệu đang hiển thị: khi ở công cụ Cắt thì bỏ khung cắt để thấy toàn ảnh.
+    var displayDocument: AnnotationDocument {
+        var d = state.document
+        if isCropping { d.crop = nil }
+        return d
+    }
+    var displayTransform: DocumentTransform { displayDocument.transform }
+    var outputSize: CGSize { displayTransform.outputSize }
     var imageRectInView: CGRect {
         CGRect(x: viewport.offset.x, y: viewport.offset.y - outputSize.height * viewport.zoom,
                width: outputSize.width * viewport.zoom, height: outputSize.height * viewport.zoom)
     }
-    func viewToSource(_ v: CGPoint) -> CGPoint { state.document.transform.toSource(viewport.toImage(v)) }
-    func sourceToView(_ p: CGPoint) -> CGPoint { viewport.toView(state.document.transform.toOutput(p)) }
+    func viewToSource(_ v: CGPoint) -> CGPoint { displayTransform.toSource(viewport.toImage(v)) }
+    func sourceToView(_ p: CGPoint) -> CGPoint { viewport.toView(displayTransform.toOutput(p)) }
     /// Số pixel nguồn trên một điểm màn hình (dung sai hit-test).
     var sourcePerPoint: CGFloat { 1 / viewport.zoom }
 
     // MARK: - Thu phóng
+
+    private func refitIfGeometryChanged() {
+        let d = state.document
+        let key = "\(isCropping)|\(String(describing: d.crop))|\(d.rotation.rawValue)|\(d.flipH)|\(d.flipV)"
+        guard key != layoutKey else { return }
+        let firstTime = layoutKey.isEmpty
+        layoutKey = key
+        if !isCropping { cropDraft = nil }
+        if !firstTime { fitToWindow() }
+    }
 
     private var maxFitZoom: CGFloat { 1 / (window?.backingScaleFactor ?? 2) }
 
@@ -140,23 +163,19 @@ final class CanvasView: NSView {
             }
             ctx.restoreGState()
         }
-        drawSelection()
-        drawOverlays(ctx)
+        if isCropping { drawCropOverlay() } else { drawSelection() }
     }
-
-    /// Hook cho các công cụ vẽ thêm lớp riêng (ví dụ khung cắt ở Nhiệm vụ 15).
-    func drawOverlays(_ ctx: CGContext) {}
 
     /// Đưa context về toạ độ nguồn (gốc trên-trái ảnh gốc).
     func applySourceTransform(_ ctx: CGContext) {
         ctx.translateBy(x: viewport.offset.x, y: viewport.offset.y)
         ctx.scaleBy(x: viewport.zoom, y: -viewport.zoom)
-        ctx.concatenate(state.document.transform.affine)
+        ctx.concatenate(displayTransform.affine)
     }
 
     /// Bộ đệm ở kích thước đầu ra; chỉ dựng lại khi tài liệu hoặc nét bị ẩn đổi.
     private func cachedImage() -> CGImage? {
-        let doc = state.document
+        let doc = displayDocument
         if cacheImage == nil || cacheDoc != doc || cacheExcluded != excludedID {
             var visible = doc
             if let excludedID { visible.annotations.removeAll { $0.id == excludedID } }
@@ -208,6 +227,7 @@ final class CanvasView: NSView {
         let cursor: NSCursor = switch state.tool {
         case .select: .arrow
         case .text: .iBeam
+        case .crop: .arrow
         default: .crosshair
         }
         addCursorRect(bounds, cursor: spaceDown ? .openHand : cursor)
@@ -221,4 +241,7 @@ enum CanvasDrag {
     case creating(start: CGPoint)
     case moving(original: Annotation, start: CGPoint)
     case resizing(original: Annotation, handle: Handle)
+    case cropCreating(start: CGPoint)
+    case cropMoving(original: CGRect, start: CGPoint)
+    case cropResizing(original: CGRect, handle: Handle)
 }

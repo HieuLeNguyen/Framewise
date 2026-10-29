@@ -17,6 +17,10 @@ extension CanvasView {
         guard !state.readOnly else { return }
         let p = viewToSource(v)
         let tool = state.tool
+        if isCropping {
+            beginCropDrag(at: v, source: p)
+            return
+        }
         // Nhấp đúp vào chữ có sẵn (ở mọi công cụ) để sửa; công cụ Chữ bấm trúng chữ cũng sửa.
         if event.clickCount == 2 || tool == .text,
            let id = AnnotationGeometry.hitTest(p, in: state.document.annotations, scale: sourcePerPoint),
@@ -65,6 +69,8 @@ extension CanvasView {
             transient = AnnotationGeometry.moved(original, by: d)
         case let .resizing(original, handle):
             transient = AnnotationGeometry.resizing(original, handle: handle, to: p, constrain: shift)
+        case .cropCreating, .cropMoving, .cropResizing:
+            updateCropDrag(to: p)
         }
         needsDisplay = true
     }
@@ -84,6 +90,8 @@ extension CanvasView {
             }
         case let .moving(original, _), let .resizing(original, _):
             if let t = transient, t != original { replace(t) }
+        case .cropCreating, .cropMoving, .cropResizing:
+            break
         }
         transient = nil
         excludedID = nil
@@ -179,6 +187,12 @@ extension CanvasView {
         case 49:                                            // Space: giữ để kéo ảnh
             if !event.isARepeat { spaceDown = true; window?.invalidateCursorRects(for: self) }
             return
+        case 36 where isCropping, 76 where isCropping:      // Enter: áp dụng khung cắt
+            applyCrop()
+            return
+        case 53 where isCropping:                           // Esc: huỷ cắt
+            cancelCrop()
+            return
         case 53:                                            // Esc
             if case .creating = drag { transient = nil; drag = .none; needsDisplay = true }
             else if state.selection != nil { state.selection = nil }
@@ -264,7 +278,7 @@ extension CanvasView {
     }
 
     private func sourceDelta(forOutput d: CGVector) -> CGVector {
-        let t = state.document.transform
+        let t = displayTransform
         let a = t.toSource(.zero), b = t.toSource(CGPoint(x: d.dx, y: d.dy))
         return CGVector(dx: b.x - a.x, dy: b.y - a.y)
     }

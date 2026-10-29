@@ -12,6 +12,9 @@ final class EditorState {
     private(set) var undo: UndoStack<AnnotationDocument>
     var document: AnnotationDocument { undo.current }
     private(set) var tool: EditorTool = .arrow
+    /// Công cụ trước khi vào Cắt, để quay lại sau khi áp dụng/huỷ.
+    private(set) var previousTool: EditorTool = .arrow
+    var cropAspect: CropAspect = .free
     var selection: UUID?
     private(set) var style: AnnotationStyle
     private(set) var isDirty = false
@@ -53,6 +56,7 @@ final class EditorState {
     func markSaved() { isDirty = false }
 
     func selectTool(_ t: EditorTool) {
+        if t == .crop, tool != .crop { previousTool = tool }
         tool = t
         if t != .select { selection = nil }
         style = prefs.style(for: t)
@@ -84,8 +88,45 @@ final class EditorState {
         return s
     }
 
+    // MARK: - Xoay, lật (mỗi lần là một bước hoàn tác)
+
+    func rotate(clockwise: Bool) {
+        var doc = document
+        doc.rotation = clockwise ? doc.rotation.clockwise : doc.rotation.counterClockwise
+        commit(doc)
+    }
+
+    func flip(horizontal: Bool) {
+        var doc = document
+        // Lật áp sau khi xoay nên luôn đúng theo chiều nhìn thấy trên màn hình.
+        if horizontal { doc.flipH.toggle() } else { doc.flipV.toggle() }
+        commit(doc)
+    }
+
     private func dropStaleSelection() {
         if let selection, !document.annotations.contains(where: { $0.id == selection }) { self.selection = nil }
+    }
+}
+
+/// Tỉ lệ khung cắt, tính theo hướng nhìn thấy (sau xoay).
+enum CropAspect: String, CaseIterable, Identifiable {
+    case free, square, fourThree, sixteenNine
+    var id: String { rawValue }
+    var ratio: CGFloat? {
+        switch self {
+        case .free: nil
+        case .square: 1
+        case .fourThree: 4.0 / 3
+        case .sixteenNine: 16.0 / 9
+        }
+    }
+    var label: String {
+        switch self {
+        case .free: "Tự do"
+        case .square: "1:1"
+        case .fourThree: "4:3"
+        case .sixteenNine: "16:9"
+        }
     }
 }
 

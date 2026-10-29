@@ -5,7 +5,7 @@ import ChupCore
 /// Tự kiểm thử (chỉ bản Debug): chạy một chuỗi lệnh vẽ trên canvas bằng sự kiện chuột/phím giả lập.
 /// Cú pháp, toạ độ theo pixel ảnh gốc, các lệnh cách nhau bằng ";":
 ///   `A x1 y1 x2 y2` (chữ cái công cụ + kéo), `A x1 y1 x2 y2 shift`, `N x y` (bấm),
-///   `K del | dup | undo | redo | left | esc`, `T x y chữ` (gõ chữ; trúng chữ cũ thì sửa)
+///   `K del | dup | undo | redo | left | enter | rotr | fliph | 16:9`, `T x y chữ` (gõ chữ; trúng chữ cũ thì sửa)
 extension CanvasView {
     func runSelftestScript(_ script: String) {
         for raw in script.split(separator: ";") {
@@ -31,6 +31,10 @@ extension CanvasView {
                 case "undo": state.performUndo()
                 case "redo": state.performRedo()
                 case "left": nudgeSelection(byOutput: CGVector(dx: -10, dy: 0))
+                case "enter": applyCrop()
+                case "rotr": state.rotate(clockwise: true)
+                case "fliph": state.flip(horizontal: true)
+                case "16:9": state.cropAspect = .sixteenNine; applyAspectToDraft()
                 default: break
                 }
                 continue
