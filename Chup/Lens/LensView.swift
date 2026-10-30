@@ -89,6 +89,44 @@ final class LensView: NSView {
         }
     }
 
+    // MARK: - Chuột: rê để xem chữ gốc, kéo để bôi đen
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+                                       owner: self))
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        let i = blockIndex(at: convert(event.locationInWindow, from: nil))
+        if model.hovered != i { model.hovered = i }
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        if model.hovered != nil { model.hovered = nil }
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        window?.makeKey()
+        if let i = blockIndex(at: convert(event.locationInWindow, from: nil)) {
+            model.selection.begin(i)
+        } else {
+            model.selection.clear()
+        }
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        let p = convert(event.locationInWindow, from: nil)
+        if let i = blockIndex(at: p) ?? nearestBlock(toY: p.y) { model.selection.extend(to: i) }
+        model.hovered = nil
+    }
+
+    /// Kéo qua khoảng trống giữa các khối: lấy khối gần nhất theo chiều dọc.
+    private func nearestBlock(toY y: CGFloat) -> Int? {
+        model.blocks.indices.min { abs(viewRect($0).midY - y) < abs(viewRect($1).midY - y) }
+    }
+
     override func keyDown(with event: NSEvent) {
         if onKey?(event) != true { super.keyDown(with: event) }
     }

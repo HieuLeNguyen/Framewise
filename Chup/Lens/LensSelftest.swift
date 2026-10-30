@@ -31,6 +31,18 @@ enum LensSelftest {
                                width: local.width * target.scale, height: local.height * target.scale)
         // Chụp loại trừ mọi cửa sổ của Chụp (kể cả cửa sổ mẫu), nên đưa thẳng ảnh mẫu vào.
         lens.open(RegionCapture(target: target, pixelRect: pixelRect, image: sample))
+
+        // CHUP_SELFTEST_LENS=hover|select|option: đặt trạng thái sau khi dịch xong.
+        guard let mode = env["CHUP_SELFTEST_LENS"] else { return }
+        while lens.model?.phase != .shown { try? await Task.sleep(for: .milliseconds(100)) }
+        guard let model = lens.model else { return }
+        switch mode {
+        case "hover": model.hovered = 1
+        case "select": model.selection.begin(2); model.selection.extend(to: 3)
+        case "option": model.showOriginal = true
+        default: break
+        }
+        selftest("lens selftest: \(mode)")
     }
 
     /// Tiêu đề, một đoạn ba dòng, một dòng ghi chú và hai nút; `appearance == "dark"` thì nền tối kiểu game.

@@ -19,6 +19,9 @@ final class LensController {
     private var monitors: [Any] = []
     private var observers: [NSObjectProtocol] = []
     private var copiedTask: Task<Void, Never>?
+    private let tip = LensTipPanel()
+    private var poll: Timer?
+    private var optionDown = false
 
     init(coordinator: CaptureCoordinator, prefs: Preferences) {
         self.coordinator = coordinator
@@ -65,6 +68,7 @@ final class LensController {
         toolbar.orderFrontRegardless()
         watchForDismiss()
         observeModel()
+        startPolling()
 
         task = Task { await translate(region.image) }
     }
@@ -74,6 +78,10 @@ final class LensController {
         task?.cancel()
         task = nil
         copiedTask?.cancel()
+        poll?.invalidate()
+        poll = nil
+        optionDown = false
+        tip.orderOut(nil)
         monitors.forEach(NSEvent.removeMonitor)
         monitors.removeAll()
         observers.forEach(NotificationCenter.default.removeObserver)
@@ -146,6 +154,32 @@ final class LensController {
         }
     }
 
+    /// 20 lần/giây đọc phím ⌥ (không cần quyền Trợ năng; nhận cả khi app khác đang dùng bàn phím).
+    /// Chỉ đổi trạng thái khi phím thật sự được nhấn hoặc thả.
+    private func startPolling() {
+        poll = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.tick() }
+        }
+    }
+
+    private func tick() {
+        guard let model else { return }
+        let option = NSEvent.modifierFlags.contains(.option)
+        if option != optionDown {
+            optionDown = option
+            model.showOriginal = option
+        }
+    }
+
+    /// Ô chữ gốc: khi rê chuột lên một khối chưa chọn và không giữ ⌥.
+    private func updateTip() {
+        guard let model, let view, let window, let i = model.hovered, model.blocks.indices.contains(i),
+              !model.selection.indices.contains(i), !model.showOriginal else { return tip.orderOut(nil) }
+        let r = view.viewRect(i)
+        let global = CGRect(x: window.frame.minX + r.minX, y: window.frame.maxY - r.maxY, width: r.width, height: r.height)
+        tip.show(model.blocks[i].original, below: global)
+    }
+
     // MARK: - Bố cục, đóng
 
     /// Dưới khung, căn trái; thiếu chỗ thì phía trên; không được nữa thì trong khung, góc dưới-trái.
@@ -191,6 +225,7 @@ final class LensController {
                 guard let self, self.model === model else { return }
                 self.view?.needsDisplay = true
                 self.layoutToolbar()
+                self.updateTip()
                 self.observeModel()
             }
         }
