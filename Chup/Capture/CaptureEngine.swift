@@ -67,16 +67,35 @@ final class CaptureEngine {
     /// Chụp một vùng của màn hình. `rect` theo điểm, gốc trên-trái của màn hình đó; ảnh ra ở độ phân giải pixel.
     /// Vẫn loại trừ mọi cửa sổ của Chụp, nên chụp dưới khung dịch đang hiện được.
     func captureRegion(_ rect: CGRect, display id: CGDirectDisplayID) async throws -> CGImage {
+        let (filter, scale) = try await regionFilter(display: id)
+        return try await captureRegion(rect, filter: filter, scale: scale)
+    }
+
+    /// Bộ lọc dùng lại cho nhiều lần chụp vùng (khung ghim): loại trừ cả app Chụp nên cửa sổ mở sau
+    /// (ô chữ gốc) cũng không lọt vào ảnh. Lấy danh sách cửa sổ tốn thời gian, nên chỉ làm khi cần.
+    func regionFilter(display id: CGDirectDisplayID) async throws -> (SCContentFilter, CGFloat) {
         let content = try await shareableContent()
         guard let screen = NSScreen.screens.first(where: { $0.displayID == id }),
               let display = content.displays.first(where: { $0.displayID == id }) else { throw CaptureError.displayNotFound }
+        let pid = ProcessInfo.processInfo.processIdentifier
+        guard let app = content.applications.first(where: { $0.processID == pid }) else {
+            return (filter(display, content), screen.backingScaleFactor)
+        }
+        var excepting: [SCWindow] = []
+        #if DEBUG
+        excepting = content.windows.filter { Self.selftestVisibleWindows.contains($0.windowID) }
+        #endif
+        return (SCContentFilter(display: display, excludingApplications: [app], exceptingWindows: excepting), screen.backingScaleFactor)
+    }
+
+    func captureRegion(_ rect: CGRect, filter: SCContentFilter, scale: CGFloat) async throws -> CGImage {
         let config = SCStreamConfiguration()
         config.sourceRect = rect
-        config.width = Int((rect.width * screen.backingScaleFactor).rounded())
-        config.height = Int((rect.height * screen.backingScaleFactor).rounded())
+        config.width = Int((rect.width * scale).rounded())
+        config.height = Int((rect.height * scale).rounded())
         config.showsCursor = false
         config.captureResolution = .best
-        return try await SCScreenshotManager.captureImage(contentFilter: filter(display, content), configuration: config)
+        return try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
     }
 
     func captureWindow(_ window: SCWindow, shadow: Bool) async throws -> CGImage {
@@ -101,10 +120,18 @@ final class CaptureEngine {
     private func filter(_ display: SCDisplay, _ content: SCShareableContent) -> SCContentFilter {
         let ownIDs = Set(NSApp.windows.compactMap { CGWindowID(exactly: $0.windowNumber) })   // cửa sổ chưa hiện có số âm
         let pid = ProcessInfo.processInfo.processIdentifier
-        let own = content.windows.filter { ownIDs.contains($0.windowID) || $0.owningApplication?.processID == pid }
+        var own = content.windows.filter { ownIDs.contains($0.windowID) || $0.owningApplication?.processID == pid }
+        #if DEBUG
+        // Tự kiểm thử khung ghim: cửa sổ mẫu của Chụp phải chụp được như cửa sổ của app khác.
+        own.removeAll { Self.selftestVisibleWindows.contains($0.windowID) }
+        #endif
         captureLog.debug("loại trừ \(own.count) cửa sổ của Chụp (đang mở \(ownIDs.count))")
         return SCContentFilter(display: display, excludingWindows: own)
     }
+
+    #if DEBUG
+    static var selftestVisibleWindows: Set<CGWindowID> = []
+    #endif
 
     private func capture(display: SCDisplay, scale: CGFloat, content: SCShareableContent) async throws -> CGImage {
         let config = SCStreamConfiguration()

@@ -1,17 +1,22 @@
 import CoreGraphics
 
 /// Phát hiện nội dung một vùng màn hình đã đổi và đã đứng yên, để khung ghim chỉ dịch lại khi cần.
-/// So ảnh thu về 32×32 thang xám; chênh trung bình vượt `threshold` (0…1) là đã đổi.
+/// So ảnh thu về 64×64 thang xám; có ít nhất `minCells` ô chênh hơn `cellDelta` mức xám là đã đổi.
+/// Đếm ô thay vì lấy chênh trung bình để một chữ ngắn đổi trong vùng lớn vẫn nhận ra, còn nhiễu nhẹ thì không.
 public struct ChangeDetector: Sendable {
     public enum Change: Sendable { case same, changed, settled }
 
-    static let side = 32
-    private let threshold: Double
+    static let side = 64
+    private let cellDelta: Int
+    private let minCells: Int
     private var last: [UInt8]?
     private var lastSize: (Int, Int)?
     private var pending = false
 
-    public init(threshold: Double = 0.02) { self.threshold = threshold }
+    public init(cellDelta: Int = 6, minCells: Int = 2) {
+        self.cellDelta = cellDelta
+        self.minCells = minCells
+    }
 
     /// Ảnh đầu tiên chỉ làm mốc (`same`). Sau một chuỗi `changed`, lần đầu giống lần trước là `settled`.
     public mutating func feed(_ snap: BitmapSnapshot) -> Change {
@@ -19,7 +24,7 @@ public struct ChangeDetector: Sendable {
         defer { last = thumb; lastSize = (snap.width, snap.height) }
         guard let last, let lastSize else { return .same }
         let resized = lastSize != (snap.width, snap.height)
-        if resized || Self.difference(last, thumb) > threshold {
+        if resized || Self.changedCells(last, thumb, delta: cellDelta) >= minCells {
             pending = true
             return .changed
         }
@@ -30,7 +35,7 @@ public struct ChangeDetector: Sendable {
         return .same
     }
 
-    /// Trung bình độ sáng của từng ô trong lưới 32×32.
+    /// Trung bình độ sáng của từng ô trong lưới 64×64.
     static func thumbnail(_ snap: BitmapSnapshot) -> [UInt8] {
         var out = [UInt8](repeating: 0, count: side * side)
         guard snap.width > 0, snap.height > 0 else { return out }
@@ -54,9 +59,8 @@ public struct ChangeDetector: Sendable {
         return out
     }
 
-    static func difference(_ a: [UInt8], _ b: [UInt8]) -> Double {
-        guard a.count == b.count, !a.isEmpty else { return 1 }
-        let total = zip(a, b).reduce(0) { $0 + abs(Int($1.0) - Int($1.1)) }
-        return Double(total) / Double(a.count) / 255
+    static func changedCells(_ a: [UInt8], _ b: [UInt8], delta: Int) -> Int {
+        guard a.count == b.count else { return .max }
+        return zip(a, b).reduce(0) { $0 + (abs(Int($1.0) - Int($1.1)) > delta ? 1 : 0) }
     }
 }

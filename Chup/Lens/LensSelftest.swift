@@ -40,13 +40,20 @@ enum LensSelftest {
         case "hover": model.hovered = 1
         case "select": model.selection.begin(2); model.selection.extend(to: 3)
         case "option": model.showOriginal = true
+        case "pin":
+            // Cửa sổ mẫu phải chụp được như của app khác; sau 2 giây đổi sang ảnh có chữ khác.
+            CaptureEngine.selftestVisibleWindows = [CGWindowID(window.windowNumber)]
+            lens.togglePin()
+            try? await Task.sleep(for: .seconds(2))
+            selftest("lens selftest: đổi chữ")
+            imageView.image = NSImage(cgImage: sampleImage(size, scale: screen.backingScaleFactor, appearance: env["CHUP_SELFTEST_LENS_BG"], changed: true), size: size)
         default: break
         }
         selftest("lens selftest: \(mode)")
     }
 
     /// Tiêu đề, một đoạn ba dòng, một dòng ghi chú và hai nút; `appearance == "dark"` thì nền tối kiểu game.
-    static func sampleImage(_ size: CGSize, scale: CGFloat, appearance: String?) -> CGImage {
+    static func sampleImage(_ size: CGSize, scale: CGFloat, appearance: String?, changed: Bool = false) -> CGImage {
         let w = Int(size.width * scale), h = Int(size.height * scale)
         let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
                             space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
@@ -59,11 +66,11 @@ enum LensSelftest {
             ctx.textPosition = CGPoint(x: x, y: size.height - yFromTop)
             CTLineDraw(CTLineCreateWithAttributedString(TextLayout.attributed(s, fontSize: fs, color: color ?? ink)), ctx)
         }
-        text("Getting started with SwiftData", 30, 32, 60)
+        text(changed ? "Graphics settings" : "Getting started with SwiftData", 30, 32, 60)
         text("SwiftData makes it easy to persist data using declarative", 17, 32, 120)
         text("code. You can query and filter data using regular Swift", 17, 32, 144)
         text("code, and it integrates seamlessly with SwiftUI.", 17, 32, 168)
-        text("Shadow quality: High", 17, 32, 240)
+        text(changed ? "Texture detail: Ultra" : "Shadow quality: High", 17, 32, 240)
         text("Vertical sync: Off", 17, 32, 270)
         ctx.setFillColor(CGColor(gray: dark ? 0.3 : 0.85, alpha: 1)); ctx.fill(CGRect(x: 32, y: 40, width: 130, height: 44))
         ctx.setFillColor(CGColor(srgbRed: 0.1, green: 0.45, blue: 0.85, alpha: 1)); ctx.fill(CGRect(x: 540, y: 40, width: 150, height: 44))

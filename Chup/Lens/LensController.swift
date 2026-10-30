@@ -22,6 +22,8 @@ final class LensController {
     private let tip = LensTipPanel()
     private var poll: Timer?
     private var optionDown = false
+    private let watcher = LensWatcher()
+    private var detector = ChangeDetector()
 
     init(coordinator: CaptureCoordinator, prefs: Preferences) {
         self.coordinator = coordinator
@@ -70,7 +72,18 @@ final class LensController {
         observeModel()
         startPolling()
 
-        task = Task { await translate(region.image) }
+        retranslate(region.image)
+    }
+
+    /// Huỷ lượt dịch đang chạy, đợi nó kết thúc hẳn (TranslationHost chỉ chạy một lô) rồi dịch ảnh mới.
+    private func retranslate(_ image: CGImage) {
+        let previous = task
+        previous?.cancel()
+        task = Task {
+            await previous?.value
+            guard !Task.isCancelled else { return }
+            await translate(image)
+        }
     }
 
     func close() {
@@ -80,6 +93,7 @@ final class LensController {
         copiedTask?.cancel()
         poll?.invalidate()
         poll = nil
+        watcher.stop()
         optionDown = false
         tip.orderOut(nil)
         monitors.forEach(NSEvent.removeMonitor)
@@ -136,8 +150,55 @@ final class LensController {
         }
     }
 
+    /// Ghim: khung bỏ qua chuột (bấm xuyên xuống app bên dưới), không nhận phím, tự dịch lại khi chữ trong vùng đổi.
     func togglePin() {
-        // Nhiệm vụ C6.
+        guard let model, let window, let region else { return }
+        model.pinned.toggle()
+        model.selection.clear()
+        model.hovered = nil
+        window.ignoresMouseEvents = model.pinned
+        window.allowsKey = !model.pinned
+        if model.pinned {
+            window.resignKey()
+            detector = ChangeDetector()
+            watcher.start(region, onFrame: { [weak self] in self?.frame($0) }, onFailure: { [weak self] in
+                guard let self, let model = self.model else { return }
+                model.message = "Không chụp được vùng này"
+                model.pinned = false
+                window.ignoresMouseEvents = false
+                window.allowsKey = true
+            })
+            selftest("lens: ghim")
+        } else {
+            watcher.stop()
+            window.makeKey()
+            selftest("lens: bỏ ghim")
+        }
+    }
+
+    /// Một ảnh mới của vùng ghim: đổi thì ẩn bản dịch cũ (thấy chữ thật), đứng yên lại thì dịch.
+    private func frame(_ image: CGImage) {
+        // `image` là ảnh theo dõi cỡ nhỏ; dịch dùng ảnh nét chụp lại khi đứng yên.
+        guard let model, model.pinned else { return }
+        switch detector.feed(BitmapSnapshot(image)) {
+        case .same:
+            break
+        case .changed:
+            task?.cancel()
+            if !model.blocks.isEmpty { model.blocks = [] }
+            model.message = nil
+            selftest("lens: vùng đổi")
+        case .settled:
+            selftest("lens: vùng đứng yên, dịch lại")
+            let previous = task
+            previous?.cancel()
+            task = Task { [weak self] in
+                await previous?.value
+                guard let self, !Task.isCancelled, let full = try? await self.watcher.captureFull(),
+                      !Task.isCancelled else { return }
+                await self.translate(full)
+            }
+        }
     }
 
     private func handleKey(_ event: NSEvent) -> Bool {
@@ -168,6 +229,12 @@ final class LensController {
         if option != optionDown {
             optionDown = option
             model.showOriginal = option
+        }
+        // Khung ghim không nhận sự kiện chuột: tự tìm khối dưới con trỏ.
+        if model.pinned, let window, let view {
+            let m = NSEvent.mouseLocation
+            let i = window.frame.contains(m) ? view.blockIndex(at: CGPoint(x: m.x - window.frame.minX, y: window.frame.maxY - m.y)) : nil
+            if model.hovered != i { model.hovered = i }
         }
     }
 

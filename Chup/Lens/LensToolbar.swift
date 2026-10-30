@@ -61,21 +61,21 @@ struct LensToolbarView: View {
             Text(model.phase == .recognizing ? "Đang nhận chữ…" : "Đang dịch…")
                 .foregroundStyle(.secondary)
                 .padding(.trailing, 4)
+            if model.pinned { button("pin.slash", "Bỏ ghim", action: actions.togglePin) }
             button("xmark", "Đóng", action: actions.close)
         case .shown:
             if let message = model.message {
                 Text(message).padding(.horizontal, 6)
                 if model.needsLanguagePack { button(nil, "Quản lý gói…", action: actions.openLanguagePacks) }
             }
-            if !model.blocks.isEmpty {
-                if model.pinned {
-                    button("pin.slash", "Bỏ ghim", action: actions.togglePin)
-                    button(nil, model.copied == "copy" ? "Đã copy" : "Copy", action: actions.copy)
-                } else {
-                    button(nil, model.copied == "copy" ? "Đã copy" : (model.hasSelection ? "Copy bản dịch" : "Copy"), action: actions.copy)
-                    button(nil, model.copied == "original" ? "Đã copy" : "Copy gốc", action: actions.copyOriginal)
-                    button("pin", "Ghim", action: actions.togglePin)
-                }
+            if model.pinned {
+                // Khung ghim: luôn bỏ ghim được, kể cả lúc chữ đang đổi (chưa có khối).
+                button("pin.slash", "Bỏ ghim", action: actions.togglePin)
+                if !model.blocks.isEmpty { button(nil, model.copied == "copy" ? "Đã copy" : "Copy", action: actions.copy) }
+            } else if !model.blocks.isEmpty {
+                button(nil, model.copied == "copy" ? "Đã copy" : (model.hasSelection ? "Copy bản dịch" : "Copy"), action: actions.copy)
+                button(nil, model.copied == "original" ? "Đã copy" : "Copy gốc", action: actions.copyOriginal)
+                button("pin", "Ghim", action: actions.togglePin)
             }
             button("xmark", "Đóng", action: actions.close)
         }

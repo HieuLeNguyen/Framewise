@@ -54,6 +54,14 @@ final class ChangeDetectorTests: XCTestCase {
         XCTAssertEqual(d.feed(page(320, 200, gray: 0.5, noise: true)), .same)
     }
 
+    func testSmallTextChangeInLargeAreaIsChange() {
+        // Đổi một chữ ngắn trong vùng lớn (như một dòng thoại trong game) vẫn phải nhận ra.
+        var d = ChangeDetector()
+        _ = d.feed(page(1440, 840, bars: [CGRect(x: 60, y: 100, width: 300, height: 30)]))
+        XCTAssertEqual(d.feed(page(1440, 840, bars: [CGRect(x: 60, y: 100, width: 300, height: 30), CGRect(x: 60, y: 480, width: 90, height: 24)])),
+                       .changed)
+    }
+
     func testSizeChangeIsChange() {
         var d = ChangeDetector()
         _ = d.feed(page(320, 200))
