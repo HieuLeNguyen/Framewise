@@ -21,10 +21,27 @@ final class TextBlockTests: XCTestCase {
 
     func testTwoColumnsSplit() {
         let blocks = TextBlockGrouper.group([
-            line("Right top", 700, 100, 300), line("Left top", 50, 100, 300),
-            line("Left bottom", 50, 150, 300), line("Right bottom", 700, 150, 300),
+            line("Right column starts", 700, 100, 300), line("Left column starts", 50, 100, 300),
+            line("and continues", 50, 150, 300), line("and goes on", 700, 150, 300),
         ])
-        XCTAssertEqual(blocks.map(\.text), ["Left top Left bottom", "Right top Right bottom"])
+        XCTAssertEqual(blocks.map(\.text), ["Left column starts and continues", "Right column starts and goes on"])
+    }
+
+    func testSettingRowsSplit() {
+        let blocks = TextBlockGrouper.group([
+            line("Shadow quality: High", 80, 100, 400), line("Vertical sync: Off", 80, 150, 360),
+        ])
+        XCTAssertEqual(blocks.map(\.text), ["Shadow quality: High", "Vertical sync: Off"])
+    }
+
+    func testStackedButtonsSplit() {
+        let blocks = TextBlockGrouper.group([line("Save", 80, 100, 120), line("Cancel", 80, 150, 140)])
+        XCTAssertEqual(blocks.map(\.text), ["Save", "Cancel"])
+    }
+
+    func testShortWrappedLineStillMerges() {
+        let blocks = TextBlockGrouper.group([line("Do you", 80, 100, 160), line("want to save?", 80, 150, 300)])
+        XCTAssertEqual(blocks.map(\.text), ["Do you want to save?"])
     }
 
     func testTitleSplitsFromBody() {

@@ -175,7 +175,3 @@ extension Annotation {
     var translationBlock: TranslationBlock? { if case let .translation(b) = kind { b } else { nil } }
     var isTranslation: Bool { translationBlock != nil }
 }
-
-private extension String {
-    var lowercasedFirst: String { prefix(1).lowercased() + dropFirst() }
-}

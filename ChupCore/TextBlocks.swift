@@ -44,7 +44,17 @@ public enum TextBlockGrouper {
         let gap = b.minY - a.maxY
         guard gap >= -0.3 * h, gap <= 0.8 * h else { return false }
         let overlap = min(a.maxX, b.maxX) - max(a.minX, b.minX)
-        return overlap >= 0.3 * min(a.width, b.width)
+        return overlap >= 0.3 * min(a.width, b.width) && !startsNewItem(after: prev.text, next: next.text)
+    }
+
+    /// Dòng kế là một mục riêng của danh sách (hàng cài đặt "Tên: giá trị", các nút xếp dọc), không phải dòng gói
+    /// của cùng một câu: dòng kế mở đầu bằng chữ hoa, số hoặc gạch đầu dòng; dòng trước không kết thúc bằng dấu câu
+    /// và hoặc có dấu hai chấm, hoặc chỉ tối đa 4 từ.
+    static func startsNewItem(after prev: String, next: String) -> Bool {
+        let p = prev.trimmingCharacters(in: .whitespaces), n = next.trimmingCharacters(in: .whitespaces)
+        guard let first = n.first, first.isUppercase || first.isNumber || "•-–—·*".contains(first) else { return false }
+        guard let last = p.last, !".!?,;。！？、，；".contains(last) else { return false }
+        return p.contains(":") || p.split(separator: " ").count <= 4
     }
 
     private static func makeBlock(_ lines: [RecognizedLine]) -> TextBlock {
