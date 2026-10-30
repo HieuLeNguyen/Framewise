@@ -106,4 +106,27 @@ public enum TranslationLayout {
         out.size.width = max(rect.width, min(need, limit - rect.minX))
         return out
     }
+
+    /// Đoạn nhiều dòng mà chữ dịch phải co dưới 0,75 × chiều cao dòng gốc thì giãn xuống phần nền
+    /// đồng màu ngay bên dưới (gần màu `background`), từng bước 0,5 × chiều cao dòng. Dừng trước khối khác
+    /// (chừa 4 px), ở mép ảnh, hoặc khi chữ đã vừa.
+    public static func expandedDown(_ rect: CGRect, text: String, lineHeight: CGFloat, others: [CGRect],
+                                    snap: BitmapSnapshot, background: RGBA) -> CGRect {
+        let target = lineHeight * 0.75
+        func fits(_ r: CGRect) -> Bool { TextFit.fontSize(for: text, in: r.size, lineHeight: lineHeight) >= target }
+        guard !fits(rect) else { return rect }
+        let step = max(2, (lineHeight * 0.5).rounded())
+        var out = rect
+        while true {
+            let strip = CGRect(x: out.minX, y: out.maxY, width: out.width, height: step)
+            guard strip.maxY <= CGFloat(snap.height) else { break }
+            let guarded = CGRect(x: strip.minX, y: strip.minY, width: strip.width, height: strip.height + 4)
+            guard !others.contains(where: { $0.intersects(guarded) }) else { break }
+            guard let c = BackgroundSampler.uniformColor(strip, in: snap),
+                  abs(c.r - background.r) <= 0.1, abs(c.g - background.g) <= 0.1, abs(c.b - background.b) <= 0.1 else { break }
+            out.size.height += step
+            if fits(out) { break }
+        }
+        return out
+    }
 }

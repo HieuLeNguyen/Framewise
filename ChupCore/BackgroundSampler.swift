@@ -45,6 +45,31 @@ public enum BackgroundSampler {
         return RGBA(r: median(\.0), g: median(\.1), b: median(\.2), a: 1)
     }
 
+    /// Vùng (kẹp trong ảnh) có đồng màu không: mọi mẫu lưới bước 2 px cách trung vị ≤ `tolerance` mỗi kênh.
+    /// Vùng rỗng sau khi kẹp thì không.
+    public static func isUniform(_ rect: CGRect, in snap: BitmapSnapshot, tolerance: UInt8 = 12) -> Bool {
+        uniformColor(rect, in: snap, tolerance: tolerance) != nil
+    }
+
+    /// Màu trung vị của vùng nếu vùng đồng màu, không thì `nil`.
+    public static func uniformColor(_ rect: CGRect, in snap: BitmapSnapshot, tolerance: UInt8 = 12) -> RGBA? {
+        let r = rect.intersection(CGRect(x: 0, y: 0, width: snap.width, height: snap.height)).integral
+        guard !r.isNull, r.width > 0, r.height > 0 else { return nil }
+        var samples: [(UInt8, UInt8, UInt8)] = []
+        for y in Swift.stride(from: Int(r.minY), to: min(Int(r.maxY), snap.height), by: 2) {
+            for x in Swift.stride(from: Int(r.minX), to: min(Int(r.maxX), snap.width), by: 2) { samples.append(snap.pixel(x, y)) }
+        }
+        guard !samples.isEmpty else { return nil }
+        func median(_ k: KeyPath<(UInt8, UInt8, UInt8), UInt8>) -> UInt8 {
+            let v = samples.map { $0[keyPath: k] }.sorted()
+            return v[v.count / 2]
+        }
+        let m = (median(\.0), median(\.1), median(\.2))
+        func near(_ a: UInt8, _ b: UInt8) -> Bool { (a > b ? a - b : b - a) <= tolerance }
+        guard samples.allSatisfy({ near($0.0, m.0) && near($0.1, m.1) && near($0.2, m.2) }) else { return nil }
+        return RGBA(r: Double(m.0) / 255, g: Double(m.1) / 255, b: Double(m.2) / 255, a: 1)
+    }
+
     private static func ring(outer: CGRect, inner: CGRect, bounds: CGRect, snap: BitmapSnapshot) -> [(UInt8, UInt8, UInt8)] {
         let o = outer.intersection(bounds).integral
         guard !o.isNull, o.width > 0, o.height > 0 else { return [] }

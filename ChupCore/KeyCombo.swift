@@ -13,4 +13,5 @@ public struct KeyCombo: Hashable, Sendable {
     public static let fullScreen = KeyCombo(keyCode: 0x14, modifiers: cmdShift) // ⌘⇧3 (kVK_ANSI_3)
     public static let region     = KeyCombo(keyCode: 0x15, modifiers: cmdShift) // ⌘⇧4 (kVK_ANSI_4)
     public static let toolbar    = KeyCombo(keyCode: 0x17, modifiers: cmdShift) // ⌘⇧5 (kVK_ANSI_5)
+    public static let lens       = KeyCombo(keyCode: 0x13, modifiers: cmdShift) // ⌘⇧2 (kVK_ANSI_2)
 }
