@@ -16,7 +16,6 @@ final class LensController {
     private var view: LensView?
     private var toolbar: LensToolbarPanel?
     private var task: Task<Void, Never>?
-    private var monitors: [Any] = []
     private var observers: [NSObjectProtocol] = []
     private var copiedTask: Task<Void, Never>?
     private let tip = LensTipPanel()
@@ -24,6 +23,24 @@ final class LensController {
     private var optionDown = false
     private let watcher = LensWatcher()
     private var detector = ChangeDetector()
+    /// Cửa sổ 1×1 trong suốt chứa `TranslationHost`; luôn nằm trên màn hình sau lần dùng đầu để mô hình
+    /// dịch nạp sẵn không bị huỷ giữa lúc chọn vùng và lúc mở khung.
+    private lazy var hostWindow: NSPanel = {
+        let w = NSPanel(contentRect: CGRect(x: 0, y: 0, width: 1, height: 1), styleMask: [.borderless, .nonactivatingPanel],
+                        backing: .buffered, defer: false)
+        w.isOpaque = false
+        w.backgroundColor = .clear
+        w.hasShadow = false
+        w.ignoresMouseEvents = true
+        w.isReleasedWhenClosed = false
+        w.hidesOnDeactivate = false
+        w.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
+        w.contentView = NSView(frame: CGRect(x: 0, y: 0, width: 1, height: 1))
+        w.contentView?.addSubview(host.view)
+        return w
+    }()
+    /// Ngôn ngữ nguồn lần trước, để nạp sẵn mô hình khi nhấn ⌘⇧2.
+    private var lastSource = "en"
 
     init(coordinator: CaptureCoordinator, prefs: Preferences) {
         self.coordinator = coordinator
@@ -33,10 +50,17 @@ final class LensController {
     /// ⌘⇧2: đóng khung đang có (kể cả khung ghim) rồi chọn vùng mới.
     func start() {
         close()
+        prepare()
         Task {
             guard let region = await coordinator.selectRegion() else { return selftest("lens: huỷ") }
             open(region)
         }
+    }
+
+    /// Nạp sẵn mô hình dịch (cặp lần trước) trong lúc người dùng kéo chọn vùng.
+    func prepare() {
+        placeHost(at: NSEvent.mouseLocation)
+        host.prepare(from: Locale.Language(identifier: lastSource), to: Locale.Language(identifier: prefs.translateTarget))
     }
 
     func open(_ region: RegionCapture) {
@@ -48,8 +72,8 @@ final class LensController {
         let view = LensView(frame: CGRect(origin: .zero, size: frame.size), model: model, scale: region.target.scale)
         view.onKey = { [weak self] in self?.handleKey($0) ?? false }
         window.contentView = view
-        // TranslationHost cần nằm trong một cửa sổ đang hiện.
-        view.addSubview(host.view)
+        // Hộp thoại tải gói ngôn ngữ (nếu có) hiện gần khung.
+        placeHost(at: CGPoint(x: frame.midX, y: frame.maxY - 1))
 
         let toolbar = LensToolbarPanel(model: model, actions: LensActions(
             copy: { [weak self] in self?.copy(original: false) },
@@ -96,11 +120,8 @@ final class LensController {
         watcher.stop()
         optionDown = false
         tip.orderOut(nil)
-        monitors.forEach(NSEvent.removeMonitor)
-        monitors.removeAll()
         observers.forEach(NotificationCenter.default.removeObserver)
         observers.removeAll()
-        host.view.removeFromSuperview()
         window?.orderOut(nil)
         toolbar?.orderOut(nil)
         window = nil
@@ -117,10 +138,15 @@ final class LensController {
         let target = prefs.translateTarget
         selftest("lens: bắt đầu dịch")
         do {
-            let out = try await pipeline.run(image, target: target) { phase in
+            let out = try await pipeline.run(image, target: target, progress: { phase in
                 model.phase = phase == .recognizing ? .recognizing : .translating
-            }
+            }, partial: { [weak self] blocks in
+                // Hiện dần: khối nào dịch xong hiện ngay.
+                guard !Task.isCancelled, self?.model === model else { return }
+                model.blocks = blocks
+            })
             guard !Task.isCancelled, self.model === model else { return }
+            if let source = out.source { lastSource = source }
             model.blocks = out.blocks
             model.message = out.message
             model.needsLanguagePack = out.needsLanguagePack
@@ -249,6 +275,11 @@ final class LensController {
 
     // MARK: - Bố cục, đóng
 
+    private func placeHost(at point: CGPoint) {
+        hostWindow.setFrameOrigin(point)
+        hostWindow.orderFrontRegardless()
+    }
+
     /// Dưới khung, căn trái; thiếu chỗ thì phía trên; không được nữa thì trong khung, góc dưới-trái.
     private func layoutToolbar() {
         guard let toolbar, let window else { return }
@@ -262,15 +293,9 @@ final class LensController {
         toolbar.setFrame(CGRect(origin: origin, size: size), display: true)
     }
 
-    /// Bấm ra ngoài (sang app khác) hoặc đổi cấu hình màn hình thì đóng; khung ghim không đóng khi bấm ra ngoài.
+    /// Đổi cấu hình màn hình thì đóng (toạ độ không còn đúng). Bấm ra ngoài không đóng: lỡ chạm sang
+    /// màn hình khác cũng không mất bản dịch; đóng bằng ✕, Esc (khi khung đang được chọn) hoặc ⌘⇧2.
     private func watchForDismiss() {
-        if let m = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown], handler: { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self, self.model?.pinned == false else { return }
-                selftest("lens: bấm ra ngoài")
-                self.close()
-            }
-        }) { monitors.append(m) }
         observers.append(NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
         ) { [weak self] _ in

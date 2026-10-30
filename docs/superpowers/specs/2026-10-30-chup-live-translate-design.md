@@ -33,7 +33,7 @@ Vùng nhỏ hơn 8×8 điểm thì coi như huỷ.
 ### 2.2 Khung dịch (một lần)
 
 1. Kéo xong, **khung** hiện ngay ở đúng vùng đó: viền nét đứt 1,5 điểm màu nhấn của hệ thống (`controlAccentColor`), bên dưới là **thanh công cụ** nhỏ.
-2. Thanh công cụ hiện vòng quay + "Đang nhận chữ…" rồi "Đang dịch…".
+2. Thanh công cụ hiện vòng quay + "Đang nhận chữ…" rồi "Đang dịch…". Khối nào dịch xong thì **hiện ngay**, không đợi cả vùng.
 3. Xong thì các **khối dịch** hiện trong khung, đè đúng chỗ chữ gốc:
    - Mỗi đoạn văn là một khối; tiêu đề và dòng lẻ là khối riêng (dùng `TextBlockGrouper` của đợt B).
    - Nền khối lấy từ màu quanh chữ gốc; chữ đen hoặc trắng cho đủ tương phản; cỡ chữ tự co cho vừa (như đợt B).
@@ -42,7 +42,7 @@ Vùng nhỏ hơn 8×8 điểm thì coi như huỷ.
    - Khối một dòng giãn sang phải như đợt B.
 4. Phần khung không có chữ trong suốt: vẫn thấy nội dung gốc.
 
-Tắt khung: **Esc**, bấm ra ngoài khung và thanh công cụ, nút ✕, hoặc nhấn ⌘⇧2 lần nữa (bắt đầu chọn vùng mới, khung cũ đóng).
+Tắt khung: **Esc** (khi khung đang được chọn; bấm vào khung để chọn lại), nút ✕, hoặc nhấn ⌘⇧2 lần nữa (bắt đầu chọn vùng mới, khung cũ đóng). **Bấm ra ngoài không đóng khung**, để lỡ chạm sang màn hình khác không làm mất bản dịch.
 
 ### 2.3 Xem lại chữ gốc
 
@@ -72,7 +72,7 @@ Bấm **Ghim** thì khung chuyển sang chế độ ghim:
 - Viền khung đổi thành nét liền; góc trên-trái có chấm nhỏ màu nhấn khi đang theo dõi.
 - Thanh công cụ thu thành: **Bỏ ghim** · **Copy** · **✕**. Thanh này vẫn bấm được; "Bỏ ghim" luôn hiện, kể cả lúc chữ đang đổi hoặc đang dịch.
 - Khung **luôn nằm trên** các cửa sổ khác, ở mọi Space, kể cả trên app toàn màn hình.
-- Esc và bấm ra ngoài **không** đóng khung (để không vướng khi chơi). Đóng bằng ✕ hoặc ⌘⇧2 (chọn vùng mới thay thế).
+- Esc **không** đóng khung (khung ghim không nhận phím, để không vướng khi chơi). Đóng bằng ✕ hoặc ⌘⇧2 (chọn vùng mới thay thế).
 - Rê chuột lên khối vẫn hiện chữ gốc (theo dõi vị trí chuột, không chặn chuột). Giữ ⌥ vẫn xem toàn bộ chữ gốc. Không bôi đen được khi đang ghim.
 - **Tự dịch lại:**
   - Cứ 0,5 giây chụp lại vùng ở cỡ nhỏ (rộng tối đa 320 px), loại trừ cả app Chụp nên không chụp phải khung dịch hay ô chữ gốc. Bộ lọc chụp dùng lại, làm mới mỗi 5 giây.
@@ -141,7 +141,9 @@ Vẽ khối dịch dùng chung hàm vẽ của `AnnotationRenderer` (ô nền + 
 
 ### 3.3 Hiệu năng
 
-- Một lượt dịch (vùng cỡ nửa màn hình, chữ Anh) mục tiêu ≤ 1,5 giây sau khi thả chuột trên máy Apple Silicon, khi gói ngôn ngữ đã có.
+- Một lượt dịch (vùng cỡ nửa màn hình, chữ Anh) mục tiêu ≤ 1,5 giây sau khi thả chuột trên máy Apple Silicon, khi gói ngôn ngữ đã có (đo được 0,75–0,95 giây với 4 đoạn).
+- Nhấn ⌘⇧2 là **nạp sẵn mô hình dịch** (cặp ngôn ngữ lần trước, chỉ khi gói đã cài) bằng một lượt dịch thử một chữ, trong lúc người dùng kéo chọn vùng. `TranslationHost` của khung nằm trong một cửa sổ 1×1 trong suốt riêng, đặt gần khung để hộp thoại tải gói hiện đúng chỗ.
+- Dịch theo lô nhưng nhận từng kết quả (`TranslationSession.translate(batch:)`) để hiện dần.
 - Khi ghim mà nội dung đứng yên: chỉ chụp ảnh nhỏ và so 64×64, không nhận chữ, không dịch; CPU trung bình < 3 % (đo được ~2 %).
 
 ## 4. Xử lý lỗi

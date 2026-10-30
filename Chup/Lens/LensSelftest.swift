@@ -35,6 +35,11 @@ enum LensSelftest {
         let local = CGRect(x: frame.minX - screen.frame.minX, y: screen.frame.maxY - frame.maxY, width: frame.width, height: frame.height)
         let pixelRect = CGRect(x: local.minX * target.scale, y: local.minY * target.scale,
                                width: local.width * target.scale, height: local.height * target.scale)
+        // CHUP_SELFTEST_PREPARE=1: nạp sẵn như khi nhấn ⌘⇧2, chờ như thời gian kéo chọn.
+        if env["CHUP_SELFTEST_PREPARE"] == "1" {
+            lens.prepare()
+            try? await Task.sleep(for: .seconds(1.2))
+        }
         // Chụp loại trừ mọi cửa sổ của Chụp (kể cả cửa sổ mẫu), nên đưa thẳng ảnh mẫu vào.
         lens.open(RegionCapture(target: target, pixelRect: pixelRect, image: sample))
 
@@ -71,6 +76,17 @@ enum LensSelftest {
         func text(_ s: String, _ fs: CGFloat, _ x: CGFloat, _ yFromTop: CGFloat, color: CGColor? = nil) {
             ctx.textPosition = CGPoint(x: x, y: size.height - yFromTop)
             CTLineDraw(CTLineCreateWithAttributedString(TextLayout.attributed(s, fontSize: fs, color: color ?? ink)), ctx)
+        }
+        if appearance == "long" {
+            // Trang tài liệu nhiều chữ: 4 đoạn × 4 dòng.
+            let lines = [
+                "Apple platforms offer powerful tools for building apps that look great",
+                "and run fast. Swift is a modern language that is safe by design and",
+                "lets you write expressive code. SwiftUI helps you build user interfaces",
+                "across all Apple platforms with the power of Swift.",
+            ]
+            for p in 0..<4 { for (i, l) in lines.enumerated() { text(l, 15, 24, 40 + CGFloat(p) * 96 + CGFloat(i) * 20) } }
+            return ctx.makeImage()!
         }
         text(changed ? "Graphics settings" : "Getting started with SwiftData", 30, 32, 60)
         text("SwiftData makes it easy to persist data using declarative", 17, 32, 120)

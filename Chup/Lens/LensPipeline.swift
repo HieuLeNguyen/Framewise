@@ -22,12 +22,17 @@ final class LensPipeline {
 
     init(host: TranslationHost) { self.host = host }
 
-    /// Ném `CancellationError` khi tác vụ bị huỷ giữa chừng.
-    func run(_ image: CGImage, target targetID: String, progress: (Phase) -> Void) async throws -> Output {
+    /// Ném `CancellationError` khi tác vụ bị huỷ giữa chừng. `partial` nhận các khối đã xong (thứ tự đọc)
+    /// mỗi khi có thêm một khối, để khung hiện dần thay vì đợi cả trang.
+    func run(_ image: CGImage, target targetID: String, progress: (Phase) -> Void,
+             partial: @escaping ([TranslationBlock]) -> Void = { _ in }) async throws -> Output {
         progress(.recognizing)
+        let t0 = Date()
         let lines: [RecognizedLine]
+        defer { selftest("lens: tổng \(Int(Date().timeIntervalSince(t0) * 1000)) ms") }
         do {
             lines = try await TextRecognizer.recognize(image)
+            selftest("lens: nhận chữ \(lines.count) dòng \(Int(Date().timeIntervalSince(t0) * 1000)) ms (\(image.width)x\(image.height))")
         } catch {
             return Output(message: "Không nhận được chữ")
         }
@@ -48,30 +53,14 @@ final class LensPipeline {
         }
         let sourceID = source?.minimalIdentifier
 
-        // Chỉ dịch những đoạn chưa có trong bộ đệm.
-        var results = groups.map { cache[source: sourceID, target: targetID, text: $0.text] }
-        let missing = results.indices.filter { results[$0] == nil }
-        if !missing.isEmpty {
-            progress(.translating)
-            do {
-                let fresh = try await host.translate(missing.map { groups[$0].text }, from: source, to: target)
-                for (i, t) in zip(missing, fresh) {
-                    results[i] = t
-                    if let t { cache[source: sourceID, target: targetID, text: groups[i].text] = t }
-                }
-            } catch {
-                return Self.output(for: error, targetName: targetName)
-            }
-        }
-        try Task.checkCancellation()
-
         let snap = BitmapSnapshot(image)
         let canvas = CGSize(width: image.width, height: image.height)
         let bounds = CGRect(origin: .zero, size: canvas)
         let rects = groups.map(\.rect)
-        var out = Output(source: sourceID)
-        for (i, (group, translated)) in zip(groups, results).enumerated() {
-            guard let translated, !translated.isEmpty else { continue }
+        var built: [Int: TranslationBlock] = [:]
+        func add(_ i: Int, _ translated: String) {
+            guard !translated.isEmpty, built[i] == nil else { return }
+            let group = groups[i]
             let others = rects.enumerated().filter { $0.offset != i }.map(\.element)
             let background = BackgroundSampler.color(around: group.rect, in: snap)
             var rect = group.rect.insetBy(dx: -2, dy: -2).intersection(bounds)
@@ -82,9 +71,36 @@ final class LensPipeline {
                 rect = TranslationLayout.expandedDown(rect, text: translated, lineHeight: group.lineHeight,
                                                       others: others, snap: snap, background: background)
             }
-            out.blocks.append(TranslationBlock(rect: rect, original: group.text, translated: translated,
-                                               background: background, lineHeight: Double(group.lineHeight)))
+            built[i] = TranslationBlock(rect: rect, original: group.text, translated: translated,
+                                        background: background, lineHeight: Double(group.lineHeight))
         }
+        func current() -> [TranslationBlock] { built.keys.sorted().compactMap { built[$0] } }
+
+        // Đoạn đã có trong bộ đệm hiện ngay; chỉ dịch những đoạn còn thiếu.
+        var missing: [Int] = []
+        for (i, g) in groups.enumerated() {
+            if let t = cache[source: sourceID, target: targetID, text: g.text] { add(i, t) } else { missing.append(i) }
+        }
+        if !built.isEmpty { partial(current()) }
+        if !missing.isEmpty {
+            progress(.translating)
+            let t1 = Date()
+            defer { selftest("lens: dịch \(missing.count) đoạn \(Int(Date().timeIntervalSince(t1) * 1000)) ms") }
+            do {
+                _ = try await host.translate(missing.map { groups[$0].text }, from: source, to: target) { [self] k, t in
+                    let i = missing[k]
+                    cache[source: sourceID, target: targetID, text: groups[i].text] = t
+                    add(i, t)
+                    partial(current())
+                }
+            } catch {
+                return Self.output(for: error, targetName: targetName)
+            }
+        }
+        try Task.checkCancellation()
+
+        var out = Output(source: sourceID)
+        out.blocks = current()
         let failed = groups.count - out.blocks.count
         if out.blocks.isEmpty {
             out.message = "Không dịch được chữ này"
