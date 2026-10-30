@@ -15,6 +15,7 @@ final class LensController {
     private var window: LensWindow?
     private var view: LensView?
     private var toolbar: LensToolbarPanel?
+    private var closeButton: LensCloseButtonPanel?
     private var task: Task<Void, Never>?
     private var observers: [NSObjectProtocol] = []
     private var copiedTask: Task<Void, Never>?
@@ -79,7 +80,6 @@ final class LensController {
             copy: { [weak self] in self?.copy(original: false) },
             copyOriginal: { [weak self] in self?.copy(original: true) },
             togglePin: { [weak self] in self?.togglePin() },
-            close: { [weak self] in self?.close() },
             openLanguagePacks: { TranslateController.openLanguageSettings() }))
 
         self.model = model
@@ -87,11 +87,15 @@ final class LensController {
         self.window = window
         self.view = view
         self.toolbar = toolbar
+        let closeButton = LensCloseButtonPanel { [weak self] in self?.close() }
+        self.closeButton = closeButton
         window.orderFrontRegardless()
         window.makeKey()
         window.makeFirstResponder(view)
         layoutToolbar()
         toolbar.orderFrontRegardless()
+        closeButton.place(at: frame)
+        closeButton.orderFrontRegardless()
         watchForDismiss()
         observeModel()
         startPolling()
@@ -124,6 +128,8 @@ final class LensController {
         observers.removeAll()
         window?.orderOut(nil)
         toolbar?.orderOut(nil)
+        closeButton?.orderOut(nil)
+        closeButton = nil
         window = nil
         view = nil
         toolbar = nil

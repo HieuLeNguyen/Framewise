@@ -6,7 +6,6 @@ struct LensActions {
     var copy: () -> Void
     var copyOriginal: () -> Void
     var togglePin: () -> Void
-    var close: () -> Void
     var openLanguagePacks: () -> Void
 }
 
@@ -62,7 +61,6 @@ struct LensToolbarView: View {
                 .foregroundStyle(.secondary)
                 .padding(.trailing, 4)
             if model.pinned { button("pin.slash", "Bỏ ghim", action: actions.togglePin) }
-            button("xmark", "Đóng", action: actions.close)
         case .shown:
             if let message = model.message {
                 Text(message).padding(.horizontal, 6)
@@ -77,17 +75,14 @@ struct LensToolbarView: View {
                 button(nil, model.copied == "original" ? "Đã copy" : "Copy gốc", action: actions.copyOriginal)
                 button("pin", "Ghim", action: actions.togglePin)
             }
-            button("xmark", "Đóng", action: actions.close)
         }
     }
 
-    /// Nút chữ (khi `symbol == nil`) hoặc nút biểu tượng có chú thích khi rê chuột.
+    /// Nút chữ (khi `symbol == nil`) hoặc nút có biểu tượng.
     private func button(_ symbol: String?, _ title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Group {
-                if symbol == "xmark" {
-                    Image(systemName: "xmark").accessibilityLabel(title)
-                } else if let symbol {
+                if let symbol {
                     SwiftUI.Label(title, systemImage: symbol)
                 } else {
                     Text(title)
@@ -99,5 +94,56 @@ struct LensToolbarView: View {
         }
         .buttonStyle(.borderless)
         .help(title)
+    }
+}
+
+/// Nút đóng tròn ở góc trên-phải của khung, panel riêng nên vẫn bấm được khi khung ghim bỏ qua chuột.
+final class LensCloseButtonPanel: NSPanel {
+    static let size: CGFloat = 22
+
+    init(action: @escaping () -> Void) {
+        super.init(contentRect: CGRect(x: 0, y: 0, width: Self.size, height: Self.size),
+                   styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        level = .statusBar
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
+        isOpaque = false
+        backgroundColor = .clear
+        hasShadow = true
+        isReleasedWhenClosed = false
+        hidesOnDeactivate = false
+        becomesKeyOnlyIfNeeded = true
+        contentView = NSHostingView(rootView: LensCloseButton(action: action))
+    }
+
+    override var canBecomeKey: Bool { false }
+
+    /// Tâm nút nằm đúng góc trên-phải của `frame`, kẹp trong màn hình.
+    func place(at frame: CGRect) {
+        let visible = NSScreen.screens.first { $0.frame.intersects(frame) }?.frame ?? frame
+        let half = Self.size / 2
+        let x = min(max(frame.maxX - half, visible.minX), visible.maxX - Self.size)
+        let y = min(max(frame.maxY - half, visible.minY), visible.maxY - Self.size)
+        setFrameOrigin(CGPoint(x: x, y: y))
+    }
+}
+
+private struct LensCloseButton: View {
+    let action: () -> Void
+    @State private var hover = false
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "xmark")
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(hover ? .primary : .secondary)
+                .frame(width: LensCloseButtonPanel.size, height: LensCloseButtonPanel.size)
+                .background(.regularMaterial, in: Circle())
+                .overlay(Circle().strokeBorder(.separator, lineWidth: 0.5))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hover = $0 }
+        .help("Đóng (Esc)")
+        .accessibilityLabel("Đóng")
     }
 }

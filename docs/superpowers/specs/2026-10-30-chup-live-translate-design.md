@@ -58,8 +58,9 @@ Tắt khung: **Esc** (khi khung đang được chọn; bấm vào khung để ch
 - Nằm dưới khung, căn trái theo khung; không đủ chỗ dưới thì đặt trên; khung chạm cả hai mép thì đặt bên trong, góc dưới-trái.
 - Nền vật liệu hệ thống (SwiftUI `.regularMaterial`), tự theo giao diện Sáng/Tối của máy.
 - Nút:
-  - Không chọn khối: **Copy** (bản dịch toàn bộ) · **Copy gốc** · **Ghim** · **✕**
-  - Có chọn: **Copy bản dịch** · **Copy gốc** (của các khối chọn) · **Ghim** · **✕**
+  - Không chọn khối: **Copy** (bản dịch toàn bộ) · **Copy gốc** · **Ghim**
+  - Có chọn: **Copy bản dịch** · **Copy gốc** (của các khối chọn) · **Ghim**
+- **Nút đóng ✕** là nút tròn 22 điểm nằm đè lên **góc trên-phải của khung** (panel riêng, bấm được cả khi khung ghim), không nằm trên thanh công cụ.
 - Bên phải là tên cặp ngôn ngữ, ví dụ "Anh → Việt".
 - Copy xong, nút đổi thành "Đã copy" trong 1,5 giây.
 - Thông báo lỗi (mục 4) hiện ngay trên thanh này thay cho các nút Copy.
@@ -70,7 +71,7 @@ Bấm **Ghim** thì khung chuyển sang chế độ ghim:
 
 - Khung **cho chuột bấm xuyên qua** xuống app bên dưới (game vẫn chơi được).
 - Viền khung đổi thành nét liền; góc trên-trái có chấm nhỏ màu nhấn khi đang theo dõi.
-- Thanh công cụ thu thành: **Bỏ ghim** · **Copy** · **✕**. Thanh này vẫn bấm được; "Bỏ ghim" luôn hiện, kể cả lúc chữ đang đổi hoặc đang dịch.
+- Thanh công cụ thu thành: **Bỏ ghim** · **Copy**; nút ✕ ở góc khung vẫn bấm được. Thanh này vẫn bấm được; "Bỏ ghim" luôn hiện, kể cả lúc chữ đang đổi hoặc đang dịch.
 - Khung **luôn nằm trên** các cửa sổ khác, ở mọi Space, kể cả trên app toàn màn hình.
 - Esc **không** đóng khung (khung ghim không nhận phím, để không vướng khi chơi). Đóng bằng ✕ hoặc ⌘⇧2 (chọn vùng mới thay thế).
 - Rê chuột lên khối vẫn hiện chữ gốc (theo dõi vị trí chuột, không chặn chuột). Giữ ⌥ vẫn xem toàn bộ chữ gốc. Không bôi đen được khi đang ghim.
