@@ -49,14 +49,14 @@ Tắt khung: **Esc**, bấm ra ngoài khung và thanh công cụ, nút ✕, ho�
 | Thao tác | Kết quả |
 |---|---|
 | Rê chuột lên một khối | Một ô nổi hiện chữ gốc của khối đó, ngay **dưới** khối (không đủ chỗ thì phía trên), rộng bằng khối, tối thiểu 160 điểm, tối đa 480 điểm, xuống dòng đủ cả đoạn. Rời chuột thì ẩn. |
-| Kéo chuột qua nhiều khối (bôi đen) | Các khối từ khối bắt đầu tới khối đang trỏ (theo thứ tự đọc) **chuyển về chữ gốc** (vẽ lại ảnh gốc ở vùng đó) và có viền màu nhấn + nền nhấn nhạt. Bấm một khối: chọn riêng khối đó. Bấm ra chỗ trống trong khung: bỏ chọn. |
-| Giữ **⌥ Option** | Toàn bộ khung hiện chữ gốc; thả ra là về bản dịch. |
+| Kéo chuột qua nhiều khối (bôi đen) | Các khối từ khối bắt đầu tới khối đang trỏ (theo thứ tự đọc) **chuyển về chữ gốc**: khung bỏ vẽ khối đó nên thấy thẳng chữ thật bên dưới, kèm viền màu nhấn + nền nhấn nhạt. Bấm một khối: chọn riêng khối đó. Bấm ra chỗ trống trong khung: bỏ chọn. |
+| Giữ **⌥ Option** | Toàn bộ khung hiện chữ gốc (khung bỏ vẽ mọi khối); thả ra là về bản dịch. |
 | ⌘C | Có chọn: copy bản dịch của các khối chọn. Không chọn: copy toàn bộ bản dịch. |
 
 ### 2.4 Thanh công cụ
 
 - Nằm dưới khung, căn trái theo khung; không đủ chỗ dưới thì đặt trên; khung chạm cả hai mép thì đặt bên trong, góc dưới-trái.
-- Nền vật liệu hệ thống (`NSVisualEffectView`, `.popover`), tự theo giao diện Sáng/Tối của máy.
+- Nền vật liệu hệ thống (SwiftUI `.regularMaterial`), tự theo giao diện Sáng/Tối của máy.
 - Nút:
   - Không chọn khối: **Copy** (bản dịch toàn bộ) · **Copy gốc** · **Ghim** · **✕**
   - Có chọn: **Copy bản dịch** · **Copy gốc** (của các khối chọn) · **Ghim** · **✕**
@@ -70,14 +70,14 @@ Bấm **Ghim** thì khung chuyển sang chế độ ghim:
 
 - Khung **cho chuột bấm xuyên qua** xuống app bên dưới (game vẫn chơi được).
 - Viền khung đổi thành nét liền; góc trên-trái có chấm nhỏ màu nhấn khi đang theo dõi.
-- Thanh công cụ thu thành: **Bỏ ghim** · **Copy** · **✕**. Thanh này vẫn bấm được.
+- Thanh công cụ thu thành: **Bỏ ghim** · **Copy** · **✕**. Thanh này vẫn bấm được; "Bỏ ghim" luôn hiện, kể cả lúc chữ đang đổi hoặc đang dịch.
 - Khung **luôn nằm trên** các cửa sổ khác, ở mọi Space, kể cả trên app toàn màn hình.
 - Esc và bấm ra ngoài **không** đóng khung (để không vướng khi chơi). Đóng bằng ✕ hoặc ⌘⇧2 (chọn vùng mới thay thế).
 - Rê chuột lên khối vẫn hiện chữ gốc (theo dõi vị trí chuột, không chặn chuột). Giữ ⌥ vẫn xem toàn bộ chữ gốc. Không bôi đen được khi đang ghim.
 - **Tự dịch lại:**
-  - Cứ 0,5 giây chụp lại vùng (đã loại trừ cửa sổ của Chụp nên không chụp phải chính khung dịch).
-  - So ảnh thu nhỏ 32×32 thang xám với lần trước: chênh trung bình > 2 % là **đã đổi**.
-  - Khi đổi: ẩn ngay các khối cũ (thấy chữ gốc), chờ tới khi **hai lần chụp liền nhau giống nhau** (nội dung đứng yên) rồi mới nhận chữ và dịch.
+  - Cứ 0,5 giây chụp lại vùng ở cỡ nhỏ (rộng tối đa 320 px), loại trừ cả app Chụp nên không chụp phải khung dịch hay ô chữ gốc. Bộ lọc chụp dùng lại, làm mới mỗi 5 giây.
+  - Thu ảnh về lưới 64×64 thang xám; có **ít nhất 2 ô chênh hơn 6 mức xám** so với lần trước là **đã đổi** (một chữ ngắn đổi trong vùng lớn vẫn nhận ra, nhiễu nhẹ thì không).
+  - Khi đổi: ẩn ngay các khối cũ (thấy chữ gốc), chờ tới khi **hai lần chụp liền nhau giống nhau** (nội dung đứng yên), chụp lại một ảnh nét ở độ phân giải thật rồi mới nhận chữ và dịch.
   - Đoạn chữ đã dịch trước đó thì lấy lại từ bộ nhớ đệm (tối đa 200 đoạn), không dịch lại.
   - Đang nhận chữ hoặc dịch mà nội dung đổi tiếp: huỷ lượt đó, đợi đứng yên lại.
 - Bỏ ghim: dừng theo dõi, khung trở lại như 2.2 với kết quả hiện tại.
@@ -116,18 +116,23 @@ Toạ độ khối là pixel của ảnh vùng (gốc trên-trái); khung hiển
 | Thành phần | Nơi đặt | Trách nhiệm |
 |---|---|---|
 | `KeyCombo.lens` | ChupCore | ⌘⇧2 (`kVK_ANSI_2` = 0x13). |
-| `ChangeDetector` | ChupCore | Nhận `BitmapSnapshot`, thu về 32×32 thang xám; `isChanged(from:to:)` theo ngưỡng 2 %; `isStable` khi hai lần liền giống nhau. |
+| `ChangeDetector` | ChupCore | `feed(BitmapSnapshot) -> .same/.changed/.settled`: thu về 64×64 thang xám, đếm ô chênh > 6 mức; ≥ 2 ô là đổi; `settled` là lần đầu giống lần trước sau một chuỗi đổi. |
 | `TranslationLayout.expandedDown` | ChupCore | Giãn khối nhiều dòng xuống nền đồng màu theo mục 2.2; dừng trước khối kế tiếp (chừa 4 px) và mép ảnh. |
-| `BackgroundSampler.isUniform(_:in:tolerance:)` | ChupCore | Vùng có đồng màu không (mọi pixel lấy mẫu cách trung vị ≤ `tolerance`, mặc định 12/255 mỗi kênh). |
+| `BackgroundSampler.isUniform(_:in:tolerance:)`, `uniformColor` | ChupCore | Vùng có đồng màu không (mọi pixel lấy mẫu cách trung vị ≤ `tolerance`, mặc định 12/255 mỗi kênh); `uniformColor` trả màu trung vị. |
+| `TextBlockGrouper` (sửa) | ChupCore | Không gộp dòng kế khi nó là mục riêng của danh sách: mở đầu bằng chữ hoa/số/gạch đầu dòng, dòng trước không kết thúc bằng dấu câu và có dấu hai chấm hoặc ≤ 4 từ (hàng cài đặt, nút xếp dọc). Dùng chung với trình chỉnh sửa. |
 | `LensSelection` | ChupCore | Khoảng chọn theo thứ tự đọc: `begin(i)`, `extend(to:)`, `select(i)`, `clear()`, `indices`. |
 | `TranslationCache` | ChupCore | Từ điển LRU `(nguồn, đích, chữ) → bản dịch`, tối đa 200. |
-| `LensBlock` | Chup/Lens | `rect`, `original`, `translated`, `background`, `foreground`, `fontSize`. |
-| `LensPipeline` | Chup/Lens | Từ `CGImage` ra `[LensBlock]`, dùng lại `TextRecognizer`, `Translator`, `TranslationHost`; báo lỗi theo mục 4. |
+| Khối dịch | ChupCore | Dùng lại `TranslationBlock` của đợt B (không thêm kiểu mới). |
+| `LensModel` | Chup/Lens | Trạng thái khung: pha, khối, thông báo, cặp ngôn ngữ, chọn, ghim, ⌥, khối đang trỏ, nút vừa copy. |
+| `LensPipeline` | Chup/Lens | Từ `CGImage` ra `[TranslationBlock]`, dùng lại `TextRecognizer`, `Translator`, `TranslationHost`, `TranslationCache`; báo lỗi theo mục 4. |
 | `LensController` | Chup/Lens | Một khung tại một thời điểm; trạng thái `recognizing`, `translating`, `shown`, `pinned`, `message`; mở, đóng, ghim, copy. |
 | `LensWindow` | Chup/Lens | `NSPanel` không kích hoạt, trong suốt, mức `.statusBar`, `canJoinAllSpaces` + `fullScreenAuxiliary`. Ghim: `ignoresMouseEvents = true`. Chứa view ẩn của `TranslationHost`. |
-| `LensView` | Chup/Lens | Vẽ khối, vạch nhấn, viền chọn, chữ gốc khi chọn hoặc ⌥; theo dõi rê chuột và kéo; ô chữ gốc nổi. Khi ghim: hẹn giờ 20 lần/giây đọc `NSEvent.mouseLocation` và `NSEvent.modifierFlags`. |
+| `LensView` | Chup/Lens | Vẽ khối, vạch nhấn (sát bên trái khối, không đè chữ), viền chọn; theo dõi rê chuột và kéo. |
+| `LensTipPanel` | Chup/Lens | Ô nổi chữ gốc (`NSVisualEffectView` `.popover`). |
+| `LensController` | Chup/Lens | Hẹn giờ 20 lần/giây đọc `NSEvent.modifierFlags` (⌥) và, khi ghim, `NSEvent.mouseLocation` (khối đang trỏ). |
 | `LensToolbar` | Chup/Lens | SwiftUI trong `NSPanel` riêng (bấm được cả khi khung ghim). |
-| `LensWatcher` | Chup/Lens | Chụp lại vùng theo chu kỳ khi ghim (`SCScreenshotManager` với `sourceRect`, loại trừ cửa sổ của Chụp như `CaptureEngine`). |
+| `LensWatcher` | Chup/Lens | Chụp lại vùng theo chu kỳ khi ghim (`SCScreenshotManager` với `sourceRect`, ảnh nhỏ), `captureFull` cho ảnh nét. |
+| `CaptureEngine` (sửa) | Chup/Capture | `captureRegion`, `regionFilter` (loại trừ cả app Chụp; không thấy app trong danh sách thì loại trừ theo cửa sổ). |
 | `HotkeyService`, `MenuBarController`, `AppDelegate` (sửa) | Chup | Thêm hành động `.lens`, mục menu, nối vào `LensController`. |
 | `SelectionController` (sửa) | Chup/Selection | Tham số `allowsWindowMode: Bool` (mặc định `true`); `false` thì Space không đổi chế độ. |
 | `SettingsView` (sửa) | Chup/Settings | Dòng phím tắt trong tab Dịch. |
@@ -137,7 +142,7 @@ Vẽ khối dịch dùng chung hàm vẽ của `AnnotationRenderer` (ô nền + 
 ### 3.3 Hiệu năng
 
 - Một lượt dịch (vùng cỡ nửa màn hình, chữ Anh) mục tiêu ≤ 1,5 giây sau khi thả chuột trên máy Apple Silicon, khi gói ngôn ngữ đã có.
-- Khi ghim mà nội dung đứng yên: chỉ chụp ảnh và so 32×32, không nhận chữ, không dịch; CPU trung bình < 3 %.
+- Khi ghim mà nội dung đứng yên: chỉ chụp ảnh nhỏ và so 64×64, không nhận chữ, không dịch; CPU trung bình < 3 % (đo được ~2 %).
 
 ## 4. Xử lý lỗi
 
@@ -163,7 +168,8 @@ Trong bản Debug có sandbox:
 
 ### 5.1 Test đơn vị (ChupCore, viết test trước)
 
-- `ChangeDetector`: hai ảnh giống → không đổi; đổi một dòng chữ → đổi; nhiễu nhẹ (±1 mỗi kênh) → không đổi; `isStable` cần hai lần liền giống.
+- `ChangeDetector`: hai ảnh giống → không đổi; đổi một dòng chữ → đổi rồi đứng yên; đổi liên tục → vẫn đổi; nhiễu nhẹ (±1 mỗi kênh) → không đổi; một chữ ngắn đổi trong vùng 1440×840 → đổi.
+- `TextBlockGrouper`: hàng cài đặt "Tên: giá trị" và nút xếp dọc tách khối; dòng gói ngắn của cùng câu vẫn gộp.
 - `TranslationLayout.expandedDown`: chữ vừa thì giữ nguyên; chữ dài + nền dưới đồng màu → giãn đủ chiều cao; dừng trước khối kế tiếp; dừng ở mép ảnh; nền dưới có chữ → không giãn.
 - `BackgroundSampler.isUniform`: nền trơn → đúng; có chữ → sai; vùng chạm mép không lỗi.
 - `LensSelection`: kéo xuôi, kéo ngược, bấm một khối, bỏ chọn.
@@ -172,7 +178,7 @@ Trong bản Debug có sandbox:
 
 ### 5.2 Tự kiểm thử trên app (bản Debug)
 
-- `CHUP_SELFTEST=lens`: mở một cửa sổ mẫu có chữ tiếng Anh (tiêu đề, đoạn hai dòng, hai nút), chạy dịch trực tiếp trên vùng của nó mà không cần kéo; chụp màn hình để so.
+- `CHUP_SELFTEST=lens`: mở một cửa sổ mẫu có chữ tiếng Anh (tiêu đề, đoạn ba dòng, hai hàng cài đặt, hai nút), chạy dịch trực tiếp trên vùng của nó mà không cần kéo; chụp màn hình để so. `CHUP_SELFTEST_LENS_BG=dark` cho nền tối kiểu game. `CHUP_SELFTEST=lens-select` mở chọn vùng thật.
 - `CHUP_SELFTEST_LENS=hover|select|option`: giả lập rê chuột lên khối thứ hai / bôi đen khối 1–2 / giữ ⌥.
 - `CHUP_SELFTEST_LENS=pin`: ghim, đổi chữ trong cửa sổ mẫu sau 2 giây, ghi log thời điểm phát hiện đổi và thời điểm dịch xong.
 - `CHUP_SELFTEST_APPEARANCE=dark|light`: ép giao diện cho thanh công cụ để chụp cả hai.

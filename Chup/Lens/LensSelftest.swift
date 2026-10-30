@@ -9,6 +9,12 @@ enum LensSelftest {
 
     static func run(_ lens: LensController) async {
         let env = ProcessInfo.processInfo.environment
+        // CHUP_SELFTEST_APPEARANCE=light|dark: ép giao diện để chụp thanh công cụ ở cả hai.
+        switch env["CHUP_SELFTEST_APPEARANCE"] {
+        case "light": NSApp.appearance = NSAppearance(named: .aqua)
+        case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
+        default: break
+        }
         guard let screen = NSScreen.screens.first else { return }
         let size = CGSize(width: 720, height: 420)
         let frame = CGRect(x: screen.visibleFrame.minX + 120, y: screen.visibleFrame.maxY - size.height - 120,

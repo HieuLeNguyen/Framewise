@@ -121,6 +121,11 @@ struct SettingsView: View {
             Text("Chụp xong, nếu ảnh có chữ tiếng khác thì tự mở trình chỉnh sửa và dịch.")
                 .font(.callout).foregroundStyle(.secondary)
             Section {
+                LabeledContent("Dịch trên màn hình", value: "⇧⌘2")
+                Text("Kéo qua vùng có chữ: bản dịch hiện đè tại chỗ. Ghim khung để tự dịch lại khi chữ đổi (game, phần mềm).")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+            Section {
                 Button("Quản lý gói ngôn ngữ…") { TranslateController.openLanguageSettings() }
                 Text("Dịch chạy trên máy. Lần đầu dịch một cặp ngôn ngữ, macOS sẽ hỏi tải gói ngôn ngữ.")
                     .font(.callout).foregroundStyle(.secondary)
