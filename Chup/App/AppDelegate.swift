@@ -91,8 +91,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if ProcessInfo.processInfo.environment["CHUP_SELFTEST"] == "stack" {
             Task { await openSelftestStack() }
         }
+        if ProcessInfo.processInfo.environment["CHUP_SELFTEST"] == "lens-probe" {
+            Task { await LensProbe.run(engine: CaptureEngine()) }
+        }
         // Tự kiểm thử: CHUP_SELFTEST=region|window mở thẳng chế độ chọn sau 1 giây (chỉ bản Debug).
-        if let mode = ProcessInfo.processInfo.environment["CHUP_SELFTEST"], !["editor", "stack", "settings", "translate"].contains(mode) {
+        if let mode = ProcessInfo.processInfo.environment["CHUP_SELFTEST"], !["editor", "stack", "settings", "translate", "lens-probe"].contains(mode) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
                 self?.capture(mode == "window" ? .window : .region)
             }

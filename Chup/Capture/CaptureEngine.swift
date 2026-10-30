@@ -64,6 +64,21 @@ final class CaptureEngine {
         return try await capture(display: display, scale: screen.backingScaleFactor, content: content)
     }
 
+    /// Chụp một vùng của màn hình. `rect` theo điểm, gốc trên-trái của màn hình đó; ảnh ra ở độ phân giải pixel.
+    /// Vẫn loại trừ mọi cửa sổ của Chụp, nên chụp dưới khung dịch đang hiện được.
+    func captureRegion(_ rect: CGRect, display id: CGDirectDisplayID) async throws -> CGImage {
+        let content = try await shareableContent()
+        guard let screen = NSScreen.screens.first(where: { $0.displayID == id }),
+              let display = content.displays.first(where: { $0.displayID == id }) else { throw CaptureError.displayNotFound }
+        let config = SCStreamConfiguration()
+        config.sourceRect = rect
+        config.width = Int((rect.width * screen.backingScaleFactor).rounded())
+        config.height = Int((rect.height * screen.backingScaleFactor).rounded())
+        config.showsCursor = false
+        config.captureResolution = .best
+        return try await SCScreenshotManager.captureImage(contentFilter: filter(display, content), configuration: config)
+    }
+
     func captureWindow(_ window: SCWindow, shadow: Bool) async throws -> CGImage {
         let filter = SCContentFilter(desktopIndependentWindow: window)
         let config = SCStreamConfiguration()
