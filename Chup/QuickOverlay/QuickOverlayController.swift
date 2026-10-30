@@ -97,21 +97,27 @@ final class QuickOverlayController {
     private func panelSize() -> CGSize {
         let p = StackLayout.padding
         if model.isExpanded {
-            let width = (stack.items.map(\.cardSize.width).max() ?? 200) + p * 2 + 12
-            let content = stack.items.map(\.cardSize.height).reduce(0, +) + StackLayout.spacing * CGFloat(max(stack.count - 1, 0))
-            return CGSize(width: width, height: min(content + StackLayout.header + 6 + p * 2, visibleFrame.height - 32))
+            let content = model.grid.contentSize
+            return CGSize(width: content.width + p * 2 + 12,
+                          height: min(content.height, gridLimit.height) + StackLayout.header + 6 + p * 2)
         }
         guard let top = stack.top else { return .zero }
         let peeks = CGFloat(min(stack.count - 1, StackLayout.maxPeeks)) * StackLayout.peek
         return CGSize(width: top.cardSize.width + p * 2, height: top.cardSize.height + peeks + p * 2)
     }
 
+    /// Lưới xoè chiếm tối đa 60 % màn hình mỗi chiều; nhiều ảnh hơn thì cuộn.
+    private var gridLimit: CGSize {
+        CGSize(width: visibleFrame.width * 0.6, height: visibleFrame.height * 0.6 - StackLayout.header)
+    }
+
     private func refresh(animated: Bool) {
         model.cards = stack.items
-        model.position = prefs.overlayPosition
+        model.grid = StackGrid(count: stack.count, maxSize: gridLimit)
+        model.position = position
         model.autoSave = prefs.autoSave
         guard !stack.isEmpty else { return hideNow() }
-        let frame = prefs.overlayPosition.frame(for: panelSize(), in: visibleFrame)
+        let frame = position.frame(for: panelSize(), in: visibleFrame)
         if animated {
             NSAnimationContext.runAnimationGroup { $0.duration = 0.2; panel.animator().setFrame(frame, display: true) }
         } else {
@@ -213,7 +219,16 @@ final class QuickOverlayController {
         refresh(animated: true)
     }
 
+    private var position: OverlayPosition {
+        #if DEBUG
+        if let selftestPosition { return selftestPosition }
+        #endif
+        return prefs.overlayPosition
+    }
+
     #if DEBUG
+    /// Tự kiểm thử ở một vị trí mà không ghi vào Cài đặt (bản Debug dùng chung cài đặt với bản thật).
+    var selftestPosition: OverlayPosition?
     func selftestExpand() { expand() }
     func selftestHover(_ on: Bool) { hover(at: on ? CGPoint(x: 40, y: 40) : nil) }
     #endif

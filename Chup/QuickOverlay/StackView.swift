@@ -11,12 +11,22 @@ final class StackModel {
     var panelHovering = false
     var position: OverlayPosition = .bottomLeft
     var autoSave = true
+    /// Lưới khi xoè (controller tính theo màn hình).
+    var grid = StackGrid(count: 0, maxSize: .zero)
     /// Khung từng thẻ trong toạ độ của panel (gốc trên-trái), để AppKit biết chuột đang trên thẻ nào.
     @ObservationIgnored var cardFrames: [UUID: CGRect] = [:]
 
     var top: CardModel? { cards.last }
-    /// Thẻ hiển thị khi xoè: thẻ mới nhất ở gần mép màn hình.
-    var expandedOrder: [CardModel] { position.expandsUpward ? cards : cards.reversed() }
+
+    /// Thẻ ở từng ô của lưới xoè (khoá: hàng × số cột + cột); thẻ mới nhất ở góc gần mép màn hình.
+    var gridCells: [Int: CardModel] {
+        var out: [Int: CardModel] = [:]
+        for (i, card) in cards.reversed().enumerated() {
+            let slot = grid.slot(i, position: position)
+            out[slot.row * grid.columns + slot.column] = card
+        }
+        return out
+    }
 }
 
 /// Thao tác của cả chồng.
@@ -114,20 +124,35 @@ struct StackView: View {
             }
             .frame(height: StackLayout.header)
             ScrollView {
-                VStack(spacing: StackLayout.spacing) {
-                    ForEach(model.expandedOrder) { card($0) }
+                let cells = model.gridCells
+                Grid(horizontalSpacing: StackGrid.spacing, verticalSpacing: StackGrid.spacing) {
+                    ForEach(0..<model.grid.rows, id: \.self) { row in
+                        GridRow {
+                            ForEach(0..<model.grid.columns, id: \.self) { column in
+                                if let c = cells[row * model.grid.columns + column] {
+                                    card(c, size: StackGrid.cell)
+                                } else {
+                                    Color.clear.frame(width: StackGrid.cell.width, height: StackGrid.cell.height)
+                                }
+                            }
+                        }
+                    }
                 }
             }
             .scrollIndicators(.automatic)
+            // Vừa xoè đã thấy phía có ảnh mới nhất (gần mép màn hình).
+            .defaultScrollAnchor(model.position.expandsUpward ? .bottom : .top)
         }
         .padding(StackLayout.padding)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
     }
 
-    private func card(_ c: CardModel, onTap: (() -> Void)? = nil) -> some View {
+    private func card(_ c: CardModel, size: CGSize? = nil, onTap: (() -> Void)? = nil) -> some View {
         ThumbnailCardView(model: c, isHovering: model.hoveredID == c.id,
                           needsSave: !model.autoSave && c.fileURL == nil, actions: cardActions(c), onTap: onTap)
-            .frame(width: c.cardSize.width, height: c.cardSize.height)
+            .frame(width: (size ?? c.cardSize).width, height: (size ?? c.cardSize).height)
+            // Ô lưới: nền riêng để các ảnh khác tỉ lệ vẫn thẳng hàng (vật liệu của thẻ lẫn vào nền panel).
+            .background(size == nil ? Color.clear : Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 11))
             .background(GeometryReader { g in
                 Color.clear.preference(key: CardFramesKey.self, value: [c.id: g.frame(in: .named("stack"))])
             })

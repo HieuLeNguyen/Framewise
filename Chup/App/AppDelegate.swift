@@ -138,22 +138,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     #if DEBUG
-    /// 5 ảnh mẫu khác màu vào chồng thẻ; CHUP_SELFTEST_STACK=expand|hover để xoè hoặc giả lập rê chuột.
+    /// Ảnh mẫu khác màu vào chồng thẻ; CHUP_SELFTEST_STACK=expand|hover để xoè hoặc giả lập rê chuột.
+    /// CHUP_SELFTEST_STACK_COUNT (mặc định 5) — từ ảnh thứ 6 xen kẽ ảnh dọc (điện thoại) và ảnh rất rộng.
+    /// CHUP_SELFTEST_POSITION=topLeft|…: vị trí chồng thẻ, không ghi vào Cài đặt.
     private func openSelftestStack() async {
         guard let quickOverlay else { return }
-        for i in 0..<5 {
-            guard let ctx = CGContext(data: nil, width: 1200, height: 750 + i * 60, bitsPerComponent: 8, bytesPerRow: 0,
+        let env = ProcessInfo.processInfo.environment
+        if let p = env["CHUP_SELFTEST_POSITION"].flatMap(OverlayPosition.init(rawValue:)) { quickOverlay.selftestPosition = p }
+        let count = env["CHUP_SELFTEST_STACK_COUNT"].flatMap(Int.init) ?? 5
+        for i in 0..<count {
+            let size: (Int, Int) = i < 5 ? (1200, 750 + i * 60) : [(750, 1600), (2400, 600), (1440, 900)][i % 3]
+            guard let ctx = CGContext(data: nil, width: size.0, height: size.1, bitsPerComponent: 8, bytesPerRow: 0,
                                       space: CGColorSpace(name: CGColorSpace.sRGB)!,
                                       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { continue }
-            ctx.setFillColor(CGColor(srgbRed: CGFloat(i) / 5, green: 0.5, blue: 1 - CGFloat(i) / 5, alpha: 1))
-            ctx.fill(CGRect(x: 0, y: 0, width: 1200, height: 750 + i * 60))
+            let t = CGFloat(i % 10) / 10
+            ctx.setFillColor(CGColor(srgbRed: t, green: 0.5, blue: 1 - t, alpha: 1))
+            ctx.fill(CGRect(x: 0, y: 0, width: size.0, height: size.1))
             let text = TextLayout.attributed("Ảnh \(i + 1)", fontSize: 200, color: CGColor(gray: 1, alpha: 1))
             ctx.textPosition = CGPoint(x: 80, y: 260)
             CTLineDraw(CTLineCreateWithAttributedString(text), ctx)
             guard let image = ctx.makeImage() else { continue }
-            let item = try? await history?.add(image: image, exportedURL: nil)
-            quickOverlay.show(image: image, item: item, result: OutputResult(fileURL: nil, error: nil))
-            try? await Task.sleep(for: .milliseconds(150))
+            // Ảnh mẫu không cần vào lịch sử (đỡ rác lịch sử của người dùng).
+            quickOverlay.show(image: image, item: nil, result: OutputResult(fileURL: nil, error: nil))
+            try? await Task.sleep(for: .milliseconds(80))
         }
         switch ProcessInfo.processInfo.environment["CHUP_SELFTEST_STACK"] {
         case "expand": quickOverlay.selftestExpand()

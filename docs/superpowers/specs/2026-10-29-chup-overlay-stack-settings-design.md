@@ -28,11 +28,13 @@ Ràng buộc bảo mật của Giai đoạn 1 giữ nguyên: không thêm quyề
 - Bấm vào thẻ trên cùng (chỗ không có nút) thì **xoè** khi có từ 2 thẻ; chỉ 1 thẻ thì không làm gì. Kéo ảnh ra ngoài thì thả file (như hiện nay).
 - Bấm **huy hiệu số lượng** hoặc phần ló ra của các thẻ phía sau thì **xoè**.
 
-### 2.2 Chồng thẻ xoè thành cột
+### 2.2 Chồng thẻ xoè thành lưới
 
-- Các thẻ trượt ra thành cột ngay tại vị trí, **mới nhất ở gần mép màn hình**. Vị trí phía dưới thì xoè lên, phía trên thì xoè xuống.
+- Các thẻ xoè ra thành **lưới ô đều nhau** (176 × 124 điểm, ảnh thu vừa ô, ảnh dọc hay rất rộng đều thẳng hàng) ngay tại vị trí.
+- **Số cột tự tính** (`StackGrid`): ít cột nhất để lưới không cao quá 60 % vùng hiển thị, tối đa 4 cột và không rộng quá 60 % vùng hiển thị. Ít ảnh thì vẫn là một cột.
+- **Mới nhất ở góc gần mép màn hình**: vị trí phía dưới thì ảnh mới ở hàng dưới, phía trên thì ở hàng trên; vị trí bên phải thì ở cột phải.
+- Nhiều ảnh quá khung thì cuộn; vừa xoè đã thấy phía có ảnh mới nhất.
 - Mỗi thẻ có đủ nút như mục 2.1 khi rê chuột.
-- Cột cao quá vùng hiển thị thì cuộn được.
 - Bấm ra ngoài, nhấn Esc, hoặc bấm nút "Thu gọn" ở đầu cột thì gập lại.
 - Xoá hết thẻ thì chồng biến mất.
 
@@ -84,7 +86,7 @@ SwiftUI `Settings` scene, dạng nhiều tab:
 | `AfterCaptureAction` | ChupCore | `stack`, `editor`, `nothing` |
 | `Preferences` (mở rộng) | ChupCore | `afterCapture`, `overlayPosition`, `overlayAutoHide`; chuyển đổi từ `openEditorAfterCapture` |
 | `QuickOverlayController` (viết lại) | Chup/QuickOverlay | **Một** `QuickOverlayPanel` chứa toàn bộ chồng; trạng thái `collapsed` / `expanded`; tự ẩn; kéo đổi vị trí; Esc gập lại |
-| `StackView` | Chup/QuickOverlay | SwiftUI: chồng thu gọn (thẻ trên cùng + 2 thẻ ló + huy hiệu) và cột xoè (`ScrollView`) |
+| `StackView` | Chup/QuickOverlay | SwiftUI: chồng thu gọn (thẻ trên cùng + 2 thẻ ló + huy hiệu) và lưới xoè (`ScrollView` + `Grid`, bố cục theo `StackGrid` trong ChupCore) |
 | `ThumbnailCardView` (sửa) | Chup/QuickOverlay | Bút chì góc trên-phải; nút Lưu khi tắt tự lưu; bỏ bấm-ảnh-để-sửa |
 | `SettingsView` | Chup/Settings | Các tab ở mục 2.5 |
 | `MenuBarController` (sửa) | Chup/App | Thêm "Hiện ảnh vừa chụp", "Cài đặt…" |
@@ -115,7 +117,7 @@ SwiftUI `Settings` scene, dạng nhiều tab:
 
 ### 5.2 Tự kiểm thử trên app (bản Debug)
 
-`CHUP_SELFTEST=stack` thêm 5 ảnh mẫu vào chồng; `CHUP_SELFTEST_STACK=expand` xoè ra; chụp lại màn hình bằng công cụ tự kiểm thử để so.
+`CHUP_SELFTEST=stack` thêm 5 ảnh mẫu vào chồng (`CHUP_SELFTEST_STACK_COUNT=20` để thêm nhiều, xen ảnh dọc và ảnh rất rộng; `CHUP_SELFTEST_POSITION=bottomRight`… để thử vị trí mà không ghi vào Cài đặt); `CHUP_SELFTEST_STACK=expand` xoè ra; chụp lại màn hình bằng công cụ tự kiểm thử để so.
 
 ### 5.3 Nghiệm thu thủ công
 
