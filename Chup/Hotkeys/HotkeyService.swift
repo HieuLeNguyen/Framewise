@@ -5,7 +5,7 @@ import ChupCore
 /// Lưu ý: khi phím chụp của macOS còn bật, đăng ký vẫn trả `noErr` nhưng sự kiện không tới app.
 @MainActor
 final class HotkeyService {
-    enum Action: UInt32, CaseIterable { case fullScreen = 1, region = 2, toolbar = 3 }
+    enum Action: UInt32, CaseIterable { case fullScreen = 1, region = 2, toolbar = 3, lens = 4 }
 
     var onAction: ((Action) -> Void)?
     private var refs: [EventHotKeyRef] = []
@@ -54,6 +54,7 @@ final class HotkeyService {
         case .fullScreen: .fullScreen
         case .region: .region
         case .toolbar: .toolbar
+        case .lens: .lens
         }
     }
 }

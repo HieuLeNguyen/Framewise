@@ -52,6 +52,38 @@ final class CaptureCoordinator {
         }
     }
 
+    /// Chọn một vùng cho dịch trực tiếp: không xuất ảnh, không lưu lịch sử.
+    /// Trả `nil` khi huỷ, thiếu quyền (đã gọi `onNeedsPermission`), vùng nhỏ hơn 8×8 điểm hoặc lỗi (đã báo).
+    func selectRegion() async -> RegionCapture? {
+        guard !isCapturing else { return nil }
+        isCapturing = true
+        defer { isCapturing = false }
+        guard CGPreflightScreenCaptureAccess() else {
+            onNeedsPermission?()
+            return nil
+        }
+        do {
+            let targets = try await engine.displayTargets(freeze: prefs.freezeScreen)
+            let result = await selection.run(targets: targets, windows: [], startInWindowMode: false, allowsWindowMode: false)
+            guard case let .region(target, pixelRect) = result,
+                  pixelRect.width >= 8 * target.scale, pixelRect.height >= 8 * target.scale else { return nil }
+            let image: CGImage?
+            if let frozen = target.frozenImage {
+                image = frozen.cropping(to: pixelRect)
+            } else {
+                try await Task.sleep(for: .milliseconds(80))
+                image = try await engine.captureDisplay(target.displayID).cropping(to: pixelRect)
+            }
+            guard let image else { return nil }
+            return RegionCapture(target: target, pixelRect: pixelRect, image: image)
+        } catch is CancellationError {
+            return nil
+        } catch {
+            showError("Không chụp được", error)
+            return nil
+        }
+    }
+
     /// Trả `nil` khi người dùng huỷ.
     private func select(startInWindowMode: Bool) async throws -> CGImage? {
         // Chế độ đóng băng: chụp màn hình trước, rồi mới lấy danh sách cửa sổ.
@@ -92,5 +124,25 @@ final class CaptureCoordinator {
         alert.informativeText = error.localizedDescription
         NSApp.activate()
         alert.runModal()
+    }
+}
+
+/// Một vùng đã chọn: màn hình, khung theo pixel (gốc trên-trái của màn hình) và ảnh vùng đó.
+struct RegionCapture: @unchecked Sendable {
+    let target: DisplayTarget
+    let pixelRect: CGRect
+    let image: CGImage
+
+    /// Khung theo điểm, toạ độ Cocoa toàn cục.
+    var cocoaFrame: CGRect {
+        CGRect(x: target.frame.minX + pixelRect.minX / target.scale,
+               y: target.frame.maxY - pixelRect.maxY / target.scale,
+               width: pixelRect.width / target.scale, height: pixelRect.height / target.scale)
+    }
+
+    /// Khung theo điểm, gốc trên-trái của màn hình (cho `CaptureEngine.captureRegion`).
+    var displayRect: CGRect {
+        CGRect(x: pixelRect.minX / target.scale, y: pixelRect.minY / target.scale,
+               width: pixelRect.width / target.scale, height: pixelRect.height / target.scale)
     }
 }

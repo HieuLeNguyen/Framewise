@@ -7,6 +7,7 @@ final class MenuBarController: NSObject {
     private let onCapture: (CaptureCoordinator.Mode) -> Void
     var onShowRecent: (() -> Void)?
     var onSettings: (() -> Void)?
+    var onLens: (() -> Void)?
 
     init(hotkeysFailed: Bool, onCapture: @escaping (CaptureCoordinator.Mode) -> Void) {
         self.onCapture = onCapture
@@ -23,6 +24,7 @@ final class MenuBarController: NSObject {
         menu.addItem(item("Chụp vùng", #selector(captureRegion), shortcut: "4"))
         menu.addItem(item("Chụp cửa sổ", #selector(captureWindow)))
         menu.addItem(item("Chụp toàn màn hình", #selector(captureFullScreen), shortcut: "3"))
+        menu.addItem(item("Dịch trên màn hình", #selector(lens), shortcut: "2"))
         menu.addItem(.separator())
         menu.addItem(item("Hiện ảnh vừa chụp", #selector(showRecent)))
         let settings = NSMenuItem(title: "Cài đặt…", action: #selector(openSettings), keyEquivalent: ",")
@@ -48,12 +50,13 @@ final class MenuBarController: NSObject {
     @objc private func captureRegion() { onCapture(.region) }
     @objc private func captureWindow() { onCapture(.window) }
     @objc private func captureFullScreen() { onCapture(.fullScreen) }
+    @objc private func lens() { onLens?() }
     @objc private func showRecent() { onShowRecent?() }
     @objc private func openSettings() { onSettings?() }
 
     @objc private func showHotkeyHelp() {
         let alert = NSAlert()
-        alert.messageText = "Phím tắt ⌘⇧3/4/5 đang bị app khác giữ"
+        alert.messageText = "Phím tắt ⌘⇧2/3/4/5 đang bị app khác giữ"
         alert.informativeText = "Tắt phím chụp màn hình của macOS (Cài đặt → Bàn phím → Phím tắt → Ảnh màn hình) và của các app chụp khác, rồi mở lại Chụp."
         NSApp.activate()
         alert.runModal()

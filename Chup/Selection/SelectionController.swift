@@ -14,16 +14,20 @@ final class SelectionController {
     enum Mode { case region, window }
 
     private(set) var mode: Mode = .region
+    private var allowsWindowMode = true
     private var windows: [CatalogWindow] = []
     private var overlays: [SelectionOverlayWindow] = []
     private var views: [SelectionView] = []
     private var continuation: CheckedContinuation<SelectionResult, Never>?
     private var screenObserver: NSObjectProtocol?
 
-    func run(targets: [DisplayTarget], windows: [CatalogWindow], startInWindowMode: Bool) async -> SelectionResult {
+    /// `allowsWindowMode == false`: chỉ chọn vùng, Space không đổi sang chọn cửa sổ (dùng cho dịch trực tiếp).
+    func run(targets: [DisplayTarget], windows: [CatalogWindow], startInWindowMode: Bool,
+             allowsWindowMode: Bool = true) async -> SelectionResult {
         guard continuation == nil, !targets.isEmpty else { return .cancelled }
         self.windows = windows
-        mode = startInWindowMode ? .window : .region
+        self.allowsWindowMode = allowsWindowMode
+        mode = startInWindowMode && allowsWindowMode ? .window : .region
 
         return await withCheckedContinuation { continuation in
             self.continuation = continuation
@@ -61,6 +65,7 @@ final class SelectionController {
     }
 
     func toggleMode() {
+        guard allowsWindowMode else { return }
         mode = mode == .region ? .window : .region
         views.forEach { $0.clearSelection(); $0.update() }
     }

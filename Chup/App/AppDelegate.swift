@@ -12,6 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var settings: SettingsWindowController?
     private let hotkeys = HotkeyService()
     private var purgeTimer: Timer?
+    private var lens: LensController?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Chỉ một bản Chụp được giữ phím tắt; bản mở sau tự thoát.
@@ -61,6 +62,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.editors = editors
         self.quickOverlay = quickOverlay
         self.coordinator = coordinator
+        let lens = LensController(coordinator: coordinator, prefs: prefs)
+        self.lens = lens
 
         hotkeys.onAction = { [weak self] action in
             switch action {
@@ -68,6 +71,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case .region: self?.capture(.region)
             // Thanh công cụ ⌘⇧5 sẽ có ở Nhiệm vụ 15; tạm thời mở chọn vùng.
             case .toolbar: self?.capture(.region)
+            case .lens: self?.lens?.start()
             }
         }
         let failed = hotkeys.start()
@@ -77,6 +81,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         menuBar?.onShowRecent = { Task { await quickOverlay.showRecent() } }
         menuBar?.onSettings = { [weak self] in self?.settings?.show() }
+        menuBar?.onLens = { [weak self] in self?.lens?.start() }
         editors?.onOpenSettings = { [weak self] in self?.settings?.show() }
 
         purgeHistory()
@@ -91,11 +96,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if ProcessInfo.processInfo.environment["CHUP_SELFTEST"] == "stack" {
             Task { await openSelftestStack() }
         }
+        // CHUP_SELFTEST=lens-select [CHUP_SELFTEST_DRAG=…]: mở chọn vùng dịch trực tiếp sau 1 giây.
+        if ProcessInfo.processInfo.environment["CHUP_SELFTEST"] == "lens-select" {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.lens?.start() }
+            if let v = ProcessInfo.processInfo.environment["CHUP_SELFTEST_DRAG"]?.split(separator: ",").compactMap({ Double($0) }),
+               v.count == 4 {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in
+                    self?.coordinator?.selection.selftestDrag(from: CGPoint(x: v[0], y: v[1]), to: CGPoint(x: v[0] + v[2], y: v[1] + v[3]))
+                }
+            }
+        }
         if ProcessInfo.processInfo.environment["CHUP_SELFTEST"] == "lens-probe" {
             Task { await LensProbe.run(engine: CaptureEngine()) }
         }
         // Tự kiểm thử: CHUP_SELFTEST=region|window mở thẳng chế độ chọn sau 1 giây (chỉ bản Debug).
-        if let mode = ProcessInfo.processInfo.environment["CHUP_SELFTEST"], !["editor", "stack", "settings", "translate", "lens-probe"].contains(mode) {
+        if let mode = ProcessInfo.processInfo.environment["CHUP_SELFTEST"], !["editor", "stack", "settings", "translate", "lens-probe", "lens-select"].contains(mode) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
                 self?.capture(mode == "window" ? .window : .region)
             }
