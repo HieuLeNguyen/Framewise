@@ -1,5 +1,6 @@
 import AppKit
 import AVFoundation
+import ChupCore
 import ScreenCaptureKit
 
 /// Quay một vùng (hoặc cả màn hình) ra file .mp4 H.264 bằng `SCRecordingOutput`.
@@ -33,8 +34,7 @@ final class ScreenRecorder: NSObject {
         let config = SCStreamConfiguration()
         let area = rect ?? CGRect(origin: .zero, size: filter.contentRect.size)
         if let rect { config.sourceRect = rect }
-        config.width = Self.even(area.width * scale)
-        config.height = Self.even(area.height * scale)
+        (config.width, config.height) = RecordGeometry.outputSize(points: area.size, scale: scale)
         config.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(fps))
         config.showsCursor = true
         config.capturesAudio = audio
@@ -74,9 +74,6 @@ final class ScreenRecorder: NSObject {
     }
 
     var isRecording: Bool { stream != nil }
-
-    /// Chiều video: pixel làm tròn xuống số chẵn (H.264 cần), tối thiểu 2.
-    private static func even(_ v: CGFloat) -> Int { max(2, Int(v) / 2 * 2) }
 
     private func finish(_ error: Error?) {
         didFinish = true

@@ -3,6 +3,9 @@ import Foundation
 /// Việc làm ngay sau mỗi lần chụp.
 public enum AfterCaptureAction: String, CaseIterable, Sendable { case stack, editor, nothing }
 
+/// Nút được tô trên thanh công cụ ⌘⇧5 (nút dùng lần trước).
+public enum ToolbarMode: String, CaseIterable, Sendable { case region, window, screen, recordRegion, recordScreen }
+
 public enum RetentionPolicy: Int, CaseIterable, Sendable {
     case days7 = 7, days30 = 30, days90 = 90, forever = 0
     public var interval: TimeInterval? { self == .forever ? nil : TimeInterval(rawValue) * 86_400 }
@@ -18,6 +21,8 @@ public final class Preferences: @unchecked Sendable {
         static let openEditorAfterCapture = "openEditorAfterCapture", annotationShadow = "annotationShadow"
         static let afterCapture = "afterCapture", overlayPosition = "overlayPosition", overlayAutoHide = "overlayAutoHide"
         static let translateTarget = "translateTarget", autoTranslate = "autoTranslate"
+        static let recordAudio = "recordAudio", recordShowClicks = "recordShowClicks", recordCountdown = "recordCountdown"
+        static let recordFPS = "recordFPS", lastToolbarMode = "lastToolbarMode"
         static func style(_ tool: EditorTool) -> String { "style.\(tool.rawValue)" }
     }
     private let defaults: UserDefaults
@@ -31,6 +36,7 @@ public final class Preferences: @unchecked Sendable {
             Key.openEditorAfterCapture: false, Key.annotationShadow: true,
             Key.overlayPosition: OverlayPosition.bottomLeft.rawValue, Key.overlayAutoHide: 6,
             Key.autoTranslate: false,
+            Key.recordAudio: false, Key.recordShowClicks: true, Key.recordCountdown: true, Key.recordFPS: 30,
         ])
     }
 
@@ -88,6 +94,22 @@ public final class Preferences: @unchecked Sendable {
             if let hit = candidates.first(where: supported.contains) { return hit }
         }
         return "vi"
+    }
+
+    /// Quay kèm âm thanh hệ thống (không bao giờ ghi micro).
+    public var recordAudio: Bool { get { defaults.bool(forKey: Key.recordAudio) } set { defaults.set(newValue, forKey: Key.recordAudio) } }
+    /// Vẽ vòng tròn tại mỗi cú bấm chuột trong video.
+    public var recordShowClicks: Bool { get { defaults.bool(forKey: Key.recordShowClicks) } set { defaults.set(newValue, forKey: Key.recordShowClicks) } }
+    /// Đếm ngược 3 giây trước khi quay.
+    public var recordCountdown: Bool { get { defaults.bool(forKey: Key.recordCountdown) } set { defaults.set(newValue, forKey: Key.recordCountdown) } }
+    /// Chỉ 30 hoặc 60; giá trị khác coi như 30.
+    public var recordFPS: Int {
+        get { defaults.integer(forKey: Key.recordFPS) == 60 ? 60 : 30 }
+        set { defaults.set(newValue == 60 ? 60 : 30, forKey: Key.recordFPS) }
+    }
+    public var lastToolbarMode: ToolbarMode {
+        get { ToolbarMode(rawValue: defaults.string(forKey: Key.lastToolbarMode) ?? "") ?? .region }
+        set { defaults.set(newValue.rawValue, forKey: Key.lastToolbarMode) }
     }
 
     /// Bóng đổ nhẹ cho mũi tên, khung, chữ.

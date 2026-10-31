@@ -2,9 +2,10 @@ import Foundation
 
 /// Đặt tên file ảnh chụp và tránh trùng tên.
 public enum FileNamer {
-    public static func baseName(for date: Date, calendar: Calendar = .current) -> String {
+    /// `prefix`: "Chụp" cho ảnh, "Quay" cho video.
+    public static func baseName(for date: Date, prefix: String = "Chụp", calendar: Calendar = .current) -> String {
         let c = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
-        return String(format: "Chụp %04d-%02d-%02d lúc %02d.%02d.%02d",
+        return String(format: "%@ %04d-%02d-%02d lúc %02d.%02d.%02d", prefix,
                       c.year ?? 0, c.month ?? 0, c.day ?? 0, c.hour ?? 0, c.minute ?? 0, c.second ?? 0)
     }
 
