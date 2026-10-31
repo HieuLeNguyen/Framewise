@@ -91,13 +91,16 @@ enum VideoExporter {
             }
             defer { watcher.cancel() }
             do {
+                let t0 = Date()
                 try await session.export(to: dest, as: .mp4)
+                selftest("export: \(preset) \(Int(Date().timeIntervalSince(t0) * 1000)) ms")
                 progress(1)
                 return
             } catch is CancellationError {
                 try? FileManager.default.removeItem(at: dest)
                 throw CancellationError()
             } catch {
+                selftest("export: \(preset) lỗi \(error)")
                 lastError = error
             }
         }

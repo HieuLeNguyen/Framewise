@@ -6,13 +6,15 @@ import ImageIO
 
 /// Tự kiểm thử quay (CHUP_SELFTEST=record): cửa sổ mẫu có ô vàng chạy ngang, quay 3 giây đúng vùng đó,
 /// giả lập 2 cú bấm, rồi đọc lại file; thẻ video vào chồng, xuất GIF từ thẻ.
+/// Có `trim` (CHUP_SELFTEST=trim): mở cửa sổ cắt thay vì GIF từ thẻ, đặt đoạn 0,5–2,5 giây, xuất GIF rồi MP4.
 /// CHUP_SELFTEST_COUNTDOWN=0 bỏ đếm ngược; CHUP_SELFTEST_KEEP=1 giữ file.
 @MainActor
 enum RecordSelftest {
     private static var sample: NSWindow?
     private static var timer: Timer?
 
-    static func run(_ record: RecordController, overlay: QuickOverlayController) async {
+    static func run(_ record: RecordController, overlay: QuickOverlayController,
+                    trim: ((CardModel) -> TrimWindowController?)? = nil) async {
         let env = ProcessInfo.processInfo.environment
         guard let screen = NSScreen.screens.first, let id = screen.displayID else { return }
         let frame = CGRect(x: screen.visibleFrame.minX + 100, y: screen.visibleFrame.maxY - 360 - 100, width: 640, height: 360)
@@ -33,10 +35,15 @@ enum RecordSelftest {
                 timer?.invalidate()
                 window.orderOut(nil)
                 await inspect(clip.url, ripples: ripples)
-                let gif = await checkCard(overlay)
+                var made: [URL] = []
+                if let trim {
+                    made = await checkTrim(overlay, open: trim)
+                } else if let gif = await checkCard(overlay) {
+                    made = [gif]
+                }
                 if env["CHUP_SELFTEST_KEEP"] != "1" {
                     try? FileManager.default.removeItem(at: clip.url)
-                    if let gif { try? FileManager.default.removeItem(at: gif) }
+                    made.forEach { try? FileManager.default.removeItem(at: $0) }
                 }
                 selftest("record selftest: xong")
             }
@@ -79,11 +86,47 @@ enum RecordSelftest {
         return url
     }
 
+    /// Mở cửa sổ cắt cho thẻ trên cùng, xuất GIF rồi MP4 đoạn 0,5–2,5 giây. Trả về các file đã tạo.
+    private static func checkTrim(_ overlay: QuickOverlayController,
+                                  open: (CardModel) -> TrimWindowController?) async -> [URL] {
+        for _ in 0..<50 where overlay.selftestTop?.video == nil { try? await Task.sleep(for: .milliseconds(100)) }
+        guard let card = overlay.selftestTop, let window = open(card) else {
+            selftest("trim selftest: LỖI không mở được cửa sổ cắt")
+            return []
+        }
+        try? await Task.sleep(for: .seconds(2))
+        selftest("trim selftest: cửa sổ mở")
+        var made: [URL] = []
+        let name = card.video!.url.deletingPathExtension().lastPathComponent
+        for gif in [true, false] {
+            window.selftestExport(range: 0.5...2.5, gif: gif)
+            while window.selftestBusy { try? await Task.sleep(for: .milliseconds(100)) }
+            let folder = FileManager.default.urls(for: .picturesDirectory, in: .userDomainMask)[0]
+                .appendingPathComponent("Screenshots").resolvingSymlinksInPath()
+            let url = folder.appendingPathComponent(gif ? "\(name) (cắt).gif" : "\(name) (cắt).mp4")
+            guard FileManager.default.fileExists(atPath: url.path) else {
+                selftest("trim selftest: LỖI không thấy \(url.lastPathComponent)")
+                continue
+            }
+            made.append(url)
+            if gif, let src = CGImageSourceCreateWithURL(url as CFURL, nil), let first = CGImageSourceCreateImageAtIndex(src, 0, nil) {
+                selftest("trim selftest: GIF \(CGImageSourceGetCount(src)) khung, \(first.width)x\(first.height)")
+            } else {
+                selftest("trim selftest: MP4 \(String(format: "%.2f", await VideoExporter.duration(of: url))) s")
+            }
+            try? await Task.sleep(for: .seconds(1))
+        }
+        selftest("trim selftest: thẻ trỏ tới \(card.video?.url.lastPathComponent ?? "-")")
+        window.close()
+        return made
+    }
+
     private static func sampleWindow(_ frame: CGRect) -> NSWindow {
         let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        // Nổi trên app khác để không quay nhầm cửa sổ người dùng đang mở.
-        window.level = .floating
+        // Nổi trên cả hộp thoại của app khác để không quay nhầm cửa sổ người dùng đang mở
+        // (vẫn dưới vòng bấm, ở mức statusBar + 1).
+        window.level = .statusBar
         let content = NSView(frame: CGRect(origin: .zero, size: frame.size))
         content.wantsLayer = true
         content.layer?.backgroundColor = NSColor.systemBlue.cgColor

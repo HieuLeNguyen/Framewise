@@ -15,6 +15,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var lens: LensController?
     private var toolbar: CaptureToolbar?
     private var record: RecordController?
+    /// Cửa sổ cắt đang mở, theo thẻ (mỗi clip một cửa sổ).
+    private var trims: [UUID: TrimWindowController] = [:]
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Chỉ một bản Chụp được giữ phím tắt; bản mở sau tự thoát.
@@ -42,6 +44,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let editors = history.map { EditorCoordinator(prefs: prefs, history: $0, output: output) }
         quickOverlay.onEdit = { id in Task { await editors?.open(id) } }
         quickOverlay.onTranslate = { id in Task { await editors?.open(id, translate: true) } }
+        quickOverlay.onTrim = { [weak self] card in self?.openTrim(card, videos: videoOutput) }
         coordinator.onCaptured = { [prefs] image, item, result in
             let openEditor = prefs.afterCapture == .editor && item != nil && editors != nil
             switch prefs.afterCapture {
@@ -138,8 +141,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if ProcessInfo.processInfo.environment["CHUP_SELFTEST"] == "record" {
             Task { await RecordSelftest.run(record, overlay: quickOverlay) }
         }
+        if ProcessInfo.processInfo.environment["CHUP_SELFTEST"] == "trim" {
+            Task {
+                await RecordSelftest.run(record, overlay: quickOverlay) { [weak self] card in
+                    self?.openTrim(card, videos: videoOutput)
+                }
+            }
+        }
         // Tự kiểm thử: CHUP_SELFTEST=region|window mở thẳng chế độ chọn sau 1 giây (chỉ bản Debug).
-        if let mode = ProcessInfo.processInfo.environment["CHUP_SELFTEST"], !["editor", "stack", "settings", "translate", "lens", "lens-select", "record", "toolbar"].contains(mode) {
+        if let mode = ProcessInfo.processInfo.environment["CHUP_SELFTEST"], !["editor", "stack", "settings", "translate", "lens", "lens-select", "record", "trim", "toolbar"].contains(mode) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
                 self?.capture(mode == "window" ? .window : .region)
             }
@@ -280,6 +290,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .recordRegion: record?.start(.region)
         case .recordScreen: record?.start(.screen)
         }
+    }
+
+    @discardableResult
+    func openTrim(_ card: CardModel, videos: VideoOutput) -> TrimWindowController? {
+        if let open = trims[card.id] {
+            open.present()
+            return open
+        }
+        guard let clip = card.video else { return nil }
+        let trim = TrimWindowController(clip: clip, videos: videos)
+        trim.onSavedMP4 = { [weak card] newClip in
+            card?.video = newClip
+            card?.fileURL = newClip.url
+        }
+        trim.onClose = { [weak self] in self?.trims[card.id] = nil }
+        trims[card.id] = trim
+        trim.present()
+        return trim
     }
 
     /// ⌘⇧5: đang quay (hoặc đếm ngược) thì dừng, không thì mở/đóng thanh công cụ.

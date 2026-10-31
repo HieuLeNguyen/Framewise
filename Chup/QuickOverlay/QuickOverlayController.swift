@@ -359,7 +359,7 @@ final class QuickOverlayController {
             card.notice = "Đang tạo GIF…"
             card.noticeURL = nil
             do {
-                let (url, frames) = try await saveGIF(of: clip, range: nil) { p in
+                let (url, frames) = try await videos.saveGIF(of: clip.url, range: nil) { p in
                     Task { @MainActor in
                         if card.notice?.hasPrefix("Đang tạo GIF") == true { card.notice = "Đang tạo GIF… \(Int(p * 100))%" }
                     }
@@ -373,17 +373,6 @@ final class QuickOverlayController {
                 selftest("stack: GIF lỗi \(error)")
             }
             scheduleHide()
-        }
-    }
-
-    /// Ghi GIF cạnh các ảnh chụp, tên theo clip. Dùng chung cho thẻ và cửa sổ cắt.
-    func saveGIF(of clip: VideoClip, range: ClosedRange<Double>?,
-                 progress: @escaping @Sendable (Double) -> Void) async throws -> (URL, Int) {
-        let base = clip.url.deletingPathExtension().lastPathComponent + (range == nil ? "" : " (cắt)")
-        return try await output.folders.withAccess { folder in
-            let dest = FileNamer.uniqueURL(in: folder, base: base, ext: "gif")
-            let frames = try await VideoExporter.exportGIF(url: clip.url, range: range, to: dest, progress: progress)
-            return (dest.resolvingSymlinksInPath(), frames)
         }
     }
 
