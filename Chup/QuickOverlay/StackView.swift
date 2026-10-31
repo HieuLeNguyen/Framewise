@@ -149,7 +149,7 @@ struct StackView: View {
 
     private func card(_ c: CardModel, size: CGSize? = nil, onTap: (() -> Void)? = nil) -> some View {
         ThumbnailCardView(model: c, isHovering: model.hoveredID == c.id,
-                          needsSave: !model.autoSave && c.fileURL == nil, actions: cardActions(c), onTap: onTap)
+                          needsSave: c.fileURL == nil && (!model.autoSave || c.video != nil), actions: cardActions(c), onTap: onTap)
             .frame(width: (size ?? c.cardSize).width, height: (size ?? c.cardSize).height)
             // Ô lưới: nền riêng để các ảnh khác tỉ lệ vẫn thẳng hàng (vật liệu của thẻ lẫn vào nền panel).
             .background(size == nil ? Color.clear : Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 11))

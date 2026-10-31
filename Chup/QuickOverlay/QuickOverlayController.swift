@@ -8,6 +8,7 @@ import UniformTypeIdentifiers
 @MainActor
 final class QuickOverlayController {
     private let output: OutputService
+    private let videos: VideoOutput
     private let history: HistoryStore?
     private let prefs: Preferences
     private let model = StackModel()
@@ -22,9 +23,12 @@ final class QuickOverlayController {
     /// Bút chì trên thẻ.
     var onEdit: ((UUID) -> Void)?
     var onTranslate: ((UUID) -> Void)?
+    /// Kéo cắt trên thẻ video.
+    var onTrim: ((CardModel) -> Void)?
 
-    init(output: OutputService, history: HistoryStore?, prefs: Preferences) {
+    init(output: OutputService, videos: VideoOutput, history: HistoryStore?, prefs: Preferences) {
         self.output = output
+        self.videos = videos
         self.history = history
         self.prefs = prefs
         host = StackHostingView(rootView: StackView(model: model, cardActions: { [unowned self] in actions(for: $0) },
@@ -39,6 +43,11 @@ final class QuickOverlayController {
 
     func show(image: CGImage, item: HistoryItem?, result: OutputResult) {
         add(CardModel(image: image, item: item, fileURL: result.fileURL, saveError: result.error?.localizedDescription))
+    }
+
+    func show(video clip: VideoClip, result: OutputResult) async {
+        guard let poster = await VideoExporter.poster(of: clip.url) else { return }
+        add(CardModel(video: clip, poster: poster, saveError: result.error?.localizedDescription))
     }
 
     /// Dựng lại chồng từ tối đa 20 ảnh của 24 giờ qua trong lịch sử.
@@ -231,12 +240,15 @@ final class QuickOverlayController {
     var selftestPosition: OverlayPosition?
     func selftestExpand() { expand() }
     func selftestHover(_ on: Bool) { hover(at: on ? CGPoint(x: 40, y: 40) : nil) }
+    func selftestGIF() { if let top = stack.top { exportGIF(top) } }
+    var selftestTop: CardModel? { stack.top }
     #endif
 
     // MARK: - Thao tác trên thẻ
 
     private func actions(for card: CardModel) -> CardActions {
-        CardActions(
+        if card.video != nil { return videoActions(for: card) }
+        return CardActions(
             copy: { [weak self] in self?.output.copyToClipboard(card.image) },
             save: { [weak self] in self?.save(card) },
             showInFinder: {
@@ -255,8 +267,136 @@ final class QuickOverlayController {
                 guard let id = card.item?.id else { return }
                 self?.collapse()
                 self?.onTranslate?(id)
+            },
+            gif: {},
+            showNotice: {}
+        )
+    }
+
+    private func videoActions(for card: CardModel) -> CardActions {
+        CardActions(
+            copy: { [weak self] in
+                guard let url = card.video?.url else { return }
+                self?.videos.copyFile(url)
+                self?.flash(card, "Đã copy file")
+            },
+            save: { [weak self] in self?.saveVideo(card) },
+            showInFinder: {
+                guard let url = card.fileURL else { return }
+                NSWorkspace.shared.activateFileViewerSelecting([url])
+            },
+            delete: { [weak self] in
+                guard let self else { return }
+                remove(card)
+                guard let url = card.video?.url else { return }
+                Task { try? await self.output.deleteFile(url) }
+            },
+            close: { [weak self] in self?.remove(card) },
+            chooseFolder: { [weak self] in
+                guard let self, output.folders.chooseFolder() else { return }
+                saveVideo(card)
+            },
+            edit: { [weak self] in
+                self?.collapse()
+                self?.onTrim?(card)
+            },
+            translate: {},
+            gif: { [weak self] in self?.exportGIF(card) },
+            showNotice: {
+                guard let url = card.noticeURL else { return }
+                NSWorkspace.shared.activateFileViewerSelecting([url])
             }
         )
+    }
+
+    /// Dòng trạng thái tạm (vd. "Đã copy file"), tự tắt sau 1,5 giây.
+    private func flash(_ card: CardModel, _ text: String) {
+        card.notice = text
+        card.noticeURL = nil
+        Task {
+            try? await Task.sleep(for: .seconds(1.5))
+            if card.notice == text { card.notice = nil }
+        }
+    }
+
+    /// Clip đang ở thư mục tạm: chuyển vào thư mục lưu. Đã lưu: Lưu thành… chép tới chỗ khác.
+    private func saveVideo(_ card: CardModel) {
+        guard var clip = card.video else { return }
+        if card.fileURL == nil {
+            Task {
+                let result = await videos.save(clip.url)
+                card.saveError = result.error?.localizedDescription
+                guard let url = result.fileURL else { return }
+                clip.url = url
+                clip.isSaved = true
+                card.video = clip
+                card.fileURL = url
+            }
+            return
+        }
+        hideTask?.cancel()
+        let savePanel = NSSavePanel()
+        savePanel.allowedContentTypes = [.mpeg4Movie]
+        savePanel.canCreateDirectories = true
+        savePanel.nameFieldStringValue = clip.url.lastPathComponent
+        NSApp.activate()
+        guard savePanel.runModal() == .OK, let url = savePanel.url else { return scheduleHide() }
+        do {
+            try? FileManager.default.removeItem(at: url)
+            try FileManager.default.copyItem(at: clip.url, to: url)
+        } catch {
+            card.saveError = error.localizedDescription
+        }
+        scheduleHide()
+    }
+
+    /// GIF của cả clip vào thư mục lưu; tiến trình hiện trên thẻ.
+    private func exportGIF(_ card: CardModel) {
+        guard let clip = card.video, card.notice?.hasPrefix("Đang tạo GIF") != true else { return }
+        hideTask?.cancel()
+        guard Self.confirmLongGIF(clip.duration) else { return scheduleHide() }
+        Task {
+            card.notice = "Đang tạo GIF…"
+            card.noticeURL = nil
+            do {
+                let (url, frames) = try await saveGIF(of: clip, range: nil) { p in
+                    Task { @MainActor in
+                        if card.notice?.hasPrefix("Đang tạo GIF") == true { card.notice = "Đang tạo GIF… \(Int(p * 100))%" }
+                    }
+                }
+                selftest("stack: GIF \(frames) khung → \(url.path)")
+                card.notice = "Đã lưu GIF"
+                card.noticeURL = url
+            } catch {
+                card.notice = "Không tạo được GIF"
+                card.noticeURL = nil
+                selftest("stack: GIF lỗi \(error)")
+            }
+            scheduleHide()
+        }
+    }
+
+    /// Ghi GIF cạnh các ảnh chụp, tên theo clip. Dùng chung cho thẻ và cửa sổ cắt.
+    func saveGIF(of clip: VideoClip, range: ClosedRange<Double>?,
+                 progress: @escaping @Sendable (Double) -> Void) async throws -> (URL, Int) {
+        let base = clip.url.deletingPathExtension().lastPathComponent + (range == nil ? "" : " (cắt)")
+        return try await output.folders.withAccess { folder in
+            let dest = FileNamer.uniqueURL(in: folder, base: base, ext: "gif")
+            let frames = try await VideoExporter.exportGIF(url: clip.url, range: range, to: dest, progress: progress)
+            return (dest.resolvingSymlinksInPath(), frames)
+        }
+    }
+
+    /// Clip dài hơn 60 giây: hỏi trước vì GIF sẽ rất nặng.
+    static func confirmLongGIF(_ duration: Double) -> Bool {
+        guard duration > 60 else { return true }
+        let alert = NSAlert()
+        alert.messageText = "GIF sẽ rất nặng. Vẫn tạo?"
+        alert.informativeText = "Clip dài \(DurationFormat.string(duration)). GIF hợp với đoạn ngắn; có thể cắt bớt trước."
+        alert.addButton(withTitle: "Tạo GIF")
+        alert.addButton(withTitle: "Huỷ")
+        NSApp.activate()
+        return alert.runModal() == .alertFirstButtonReturn
     }
 
     private func remove(_ card: CardModel) {

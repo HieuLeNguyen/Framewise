@@ -37,7 +37,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settings = SettingsWindowController(model: settingsModel)
         let coordinator = CaptureCoordinator(prefs: prefs, engine: CaptureEngine(), output: output, history: history)
         coordinator.onNeedsPermission = { [weak self] in self?.askForScreenRecording() }
-        let quickOverlay = QuickOverlayController(output: output, history: history, prefs: prefs)
+        let videoOutput = VideoOutput(prefs: prefs, folders: folders)
+        let quickOverlay = QuickOverlayController(output: output, videos: videoOutput, history: history, prefs: prefs)
         let editors = history.map { EditorCoordinator(prefs: prefs, history: $0, output: output) }
         quickOverlay.onEdit = { id in Task { await editors?.open(id) } }
         quickOverlay.onTranslate = { id in Task { await editors?.open(id, translate: true) } }
@@ -67,14 +68,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let lens = LensController(coordinator: coordinator, prefs: prefs)
         self.lens = lens
         VideoOutput.cleanUpTemporary()
-        let record = RecordController(coordinator: coordinator, prefs: prefs,
-                                      output: VideoOutput(prefs: prefs, folders: folders))
+        let record = RecordController(coordinator: coordinator, prefs: prefs, output: videoOutput)
         record.onRecordingChanged = { [weak self] start in
             self?.menuBar?.setRecording(start)
             selftest("record: thanh menu \(start == nil ? "thường" : "đang quay")")
         }
-        record.onFinished = { clip, _ in
+        record.onFinished = { [prefs] clip, result in
             selftest("record: clip \(clip.url.lastPathComponent) \(String(format: "%.2f", clip.duration)) s lưu=\(clip.isSaved)")
+            // "Sau khi chụp: không làm gì" vẫn hiện thẻ khi chưa lưu, để clip không mất.
+            guard prefs.afterCapture != .nothing || !clip.isSaved else { return }
+            Task { await quickOverlay.show(video: clip, result: result) }
         }
         self.record = record
         let toolbar = CaptureToolbar(prefs: prefs)
@@ -133,7 +136,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         if ProcessInfo.processInfo.environment["CHUP_SELFTEST"] == "record" {
-            Task { await RecordSelftest.run(record) }
+            Task { await RecordSelftest.run(record, overlay: quickOverlay) }
         }
         // Tự kiểm thử: CHUP_SELFTEST=region|window mở thẳng chế độ chọn sau 1 giây (chỉ bản Debug).
         if let mode = ProcessInfo.processInfo.environment["CHUP_SELFTEST"], !["editor", "stack", "settings", "translate", "lens", "lens-select", "record", "toolbar"].contains(mode) {

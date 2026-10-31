@@ -1,15 +1,18 @@
 #if DEBUG
 import AppKit
 import AVFoundation
+import ChupCore
+import ImageIO
 
 /// Tự kiểm thử quay (CHUP_SELFTEST=record): cửa sổ mẫu có ô vàng chạy ngang, quay 3 giây đúng vùng đó,
-/// giả lập 2 cú bấm, rồi đọc lại file. CHUP_SELFTEST_COUNTDOWN=0 bỏ đếm ngược; CHUP_SELFTEST_KEEP=1 giữ file.
+/// giả lập 2 cú bấm, rồi đọc lại file; thẻ video vào chồng, xuất GIF từ thẻ.
+/// CHUP_SELFTEST_COUNTDOWN=0 bỏ đếm ngược; CHUP_SELFTEST_KEEP=1 giữ file.
 @MainActor
 enum RecordSelftest {
     private static var sample: NSWindow?
     private static var timer: Timer?
 
-    static func run(_ record: RecordController) async {
+    static func run(_ record: RecordController, overlay: QuickOverlayController) async {
         let env = ProcessInfo.processInfo.environment
         guard let screen = NSScreen.screens.first, let id = screen.displayID else { return }
         let frame = CGRect(x: screen.visibleFrame.minX + 100, y: screen.visibleFrame.maxY - 360 - 100, width: 640, height: 360)
@@ -27,10 +30,14 @@ enum RecordSelftest {
         record.onFinished = { clip, result in
             previous?(clip, result)
             Task {
-                await inspect(clip.url, ripples: ripples)
-                if env["CHUP_SELFTEST_KEEP"] != "1" { try? FileManager.default.removeItem(at: clip.url) }
                 timer?.invalidate()
                 window.orderOut(nil)
+                await inspect(clip.url, ripples: ripples)
+                let gif = await checkCard(overlay)
+                if env["CHUP_SELFTEST_KEEP"] != "1" {
+                    try? FileManager.default.removeItem(at: clip.url)
+                    if let gif { try? FileManager.default.removeItem(at: gif) }
+                }
                 selftest("record selftest: xong")
             }
         }
@@ -48,9 +55,35 @@ enum RecordSelftest {
         await record.begin(area, countdown: env["CHUP_SELFTEST_COUNTDOWN"] != "0")
     }
 
+    /// Thẻ video trên cùng chồng; rê chuột cho hiện nút, rồi bấm GIF và chờ xong. Trả về file GIF.
+    private static func checkCard(_ overlay: QuickOverlayController) async -> URL? {
+        for _ in 0..<50 where overlay.selftestTop?.video == nil { try? await Task.sleep(for: .milliseconds(100)) }
+        guard let card = overlay.selftestTop, let clip = card.video else {
+            selftest("record selftest: LỖI không có thẻ video")
+            return nil
+        }
+        selftest("record selftest: thẻ video \(DurationFormat.string(clip.duration)), thẻ \(card.cardSize)")
+        try? await Task.sleep(for: .seconds(1.5))
+        overlay.selftestHover(true)
+        overlay.selftestGIF()
+        for _ in 0..<100 where card.noticeURL == nil && card.notice != "Không tạo được GIF" {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        selftest("record selftest: trạng thái thẻ \(card.notice ?? "-")")
+        try? await Task.sleep(for: .seconds(1.5))
+        overlay.selftestHover(false)
+        guard let url = card.noticeURL, let src = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let first = CGImageSourceCreateImageAtIndex(src, 0, nil) else { return nil }
+        let bytes = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0
+        selftest("record selftest: GIF \(CGImageSourceGetCount(src)) khung, \(first.width)x\(first.height), \(bytes / 1024) KB")
+        return url
+    }
+
     private static func sampleWindow(_ frame: CGRect) -> NSWindow {
         let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
+        // Nổi trên app khác để không quay nhầm cửa sổ người dùng đang mở.
+        window.level = .floating
         let content = NSView(frame: CGRect(origin: .zero, size: frame.size))
         content.wantsLayer = true
         content.layer?.backgroundColor = NSColor.systemBlue.cgColor
