@@ -55,18 +55,8 @@ final class CaptureCoordinator {
     /// Chọn một vùng cho dịch trực tiếp: không xuất ảnh, không lưu lịch sử.
     /// Trả `nil` khi huỷ, thiếu quyền (đã gọi `onNeedsPermission`), vùng nhỏ hơn 8×8 điểm hoặc lỗi (đã báo).
     func selectRegion() async -> RegionCapture? {
-        guard !isCapturing else { return nil }
-        isCapturing = true
-        defer { isCapturing = false }
-        guard CGPreflightScreenCaptureAccess() else {
-            onNeedsPermission?()
-            return nil
-        }
+        guard let (target, pixelRect) = await selectArea(minPoints: 8, freeze: prefs.freezeScreen) else { return nil }
         do {
-            let targets = try await engine.displayTargets(freeze: prefs.freezeScreen)
-            let result = await selection.run(targets: targets, windows: [], startInWindowMode: false, allowsWindowMode: false)
-            guard case let .region(target, pixelRect) = result,
-                  pixelRect.width >= 8 * target.scale, pixelRect.height >= 8 * target.scale else { return nil }
             let image: CGImage?
             if let frozen = target.frozenImage {
                 image = frozen.cropping(to: pixelRect)
@@ -78,6 +68,27 @@ final class CaptureCoordinator {
             return RegionCapture(target: target, pixelRect: pixelRect, image: image)
         } catch is CancellationError {
             return nil
+        } catch {
+            showError("Không chụp được", error)
+            return nil
+        }
+    }
+
+    /// Chỉ chọn vùng (không chụp), dùng cho quay vùng. `nil` khi huỷ, thiếu quyền, vùng nhỏ hơn `minPoints` hoặc lỗi.
+    func selectArea(minPoints: CGFloat, freeze: Bool) async -> (DisplayTarget, CGRect)? {
+        guard !isCapturing else { return nil }
+        isCapturing = true
+        defer { isCapturing = false }
+        guard CGPreflightScreenCaptureAccess() else {
+            onNeedsPermission?()
+            return nil
+        }
+        do {
+            let targets = try await engine.displayTargets(freeze: freeze)
+            let result = await selection.run(targets: targets, windows: [], startInWindowMode: false, allowsWindowMode: false)
+            guard case let .region(target, pixelRect) = result,
+                  pixelRect.width >= minPoints * target.scale, pixelRect.height >= minPoints * target.scale else { return nil }
+            return (target, pixelRect)
         } catch {
             showError("Không chụp được", error)
             return nil
@@ -116,7 +127,7 @@ final class CaptureCoordinator {
         onCaptured?(image, item, result)
     }
 
-    private func showError(_ title: String, _ error: Error) {
+    func showError(_ title: String, _ error: Error) {
         selftest("error \(title): \(error)")
         let alert = NSAlert()
         alert.alertStyle = .warning
@@ -134,15 +145,8 @@ struct RegionCapture: @unchecked Sendable {
     let image: CGImage
 
     /// Khung theo điểm, toạ độ Cocoa toàn cục.
-    var cocoaFrame: CGRect {
-        CGRect(x: target.frame.minX + pixelRect.minX / target.scale,
-               y: target.frame.maxY - pixelRect.maxY / target.scale,
-               width: pixelRect.width / target.scale, height: pixelRect.height / target.scale)
-    }
+    var cocoaFrame: CGRect { target.cocoaFrame(ofPixels: pixelRect) }
 
     /// Khung theo điểm, gốc trên-trái của màn hình (cho `CaptureEngine.captureRegion`).
-    var displayRect: CGRect {
-        CGRect(x: pixelRect.minX / target.scale, y: pixelRect.minY / target.scale,
-               width: pixelRect.width / target.scale, height: pixelRect.height / target.scale)
-    }
+    var displayRect: CGRect { target.pointRect(ofPixels: pixelRect) }
 }

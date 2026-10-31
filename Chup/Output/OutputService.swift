@@ -19,11 +19,13 @@ final class OutputService {
         self.folders = folders
     }
 
+    static func playSound() {
+        NSSound(contentsOfFile: soundPath, byReference: true)?.play()
+    }
+
     /// Không ném lỗi: lỗi ghi file được trả trong `OutputResult.error`.
     func deliver(_ image: CGImage) async -> OutputResult {
-        if prefs.playSound {
-            NSSound(contentsOfFile: Self.soundPath, byReference: true)?.play()
-        }
+        if prefs.playSound { Self.playSound() }
         if prefs.copyToClipboard {
             copyToClipboard(image)
         }

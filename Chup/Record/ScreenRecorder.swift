@@ -22,6 +22,8 @@ final class ScreenRecorder: NSObject {
     private var finished: CheckedContinuation<Void, Error>?
     private var finishError: Error?
     private var didFinish = false
+    /// Tăng mỗi lượt quay, để hạn chờ của lượt cũ không chạm lượt mới.
+    private var generation = 0
 
     static var temporaryFolder: URL {
         FileManager.default.temporaryDirectory.appendingPathComponent("Recordings", isDirectory: true)
@@ -50,6 +52,7 @@ final class ScreenRecorder: NSObject {
         let output = SCRecordingOutput(configuration: recConfig, delegate: self)
         let stream = SCStream(filter: filter, configuration: config, delegate: self)
         try stream.addRecordingOutput(output)
+        generation += 1
         didFinish = false
         finishError = nil
         try await stream.startCapture()
@@ -66,7 +69,15 @@ final class ScreenRecorder: NSObject {
         self.url = nil
         try? await stream.stopCapture()
         if !didFinish {
-            try await withCheckedThrowingContinuation { finished = $0 }
+            // Luồng đã dừng vì lỗi thì có thể không còn báo "ghi xong": chờ tối đa 5 giây.
+            let generation = self.generation
+            try await withCheckedThrowingContinuation { c in
+                finished = c
+                Task { @MainActor in
+                    try? await Task.sleep(for: .seconds(5))
+                    if self.generation == generation { self.finish(nil) }
+                }
+            }
         }
         output = nil
         if let finishError { throw finishError }

@@ -14,6 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var purgeTimer: Timer?
     private var lens: LensController?
     private var toolbar: CaptureToolbar?
+    private var record: RecordController?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Chỉ một bản Chụp được giữ phím tắt; bản mở sau tự thoát.
@@ -65,6 +66,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.coordinator = coordinator
         let lens = LensController(coordinator: coordinator, prefs: prefs)
         self.lens = lens
+        VideoOutput.cleanUpTemporary()
+        let record = RecordController(coordinator: coordinator, prefs: prefs,
+                                      output: VideoOutput(prefs: prefs, folders: folders))
+        record.onRecordingChanged = { [weak self] start in
+            self?.menuBar?.setRecording(start)
+            selftest("record: thanh menu \(start == nil ? "thường" : "đang quay")")
+        }
+        record.onFinished = { clip, _ in
+            selftest("record: clip \(clip.url.lastPathComponent) \(String(format: "%.2f", clip.duration)) s lưu=\(clip.isSaved)")
+        }
+        self.record = record
         let toolbar = CaptureToolbar(prefs: prefs)
         toolbar.onPick = { [weak self] mode in self?.toolbarPicked(mode) }
         self.toolbar = toolbar
@@ -73,7 +85,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             switch action {
             case .fullScreen: self?.capture(.fullScreen)
             case .region: self?.capture(.region)
-            case .toolbar: self?.toolbar?.toggle()
+            case .toolbar: self?.toolbarKey()
             case .lens: self?.lens?.start()
             }
         }
@@ -86,6 +98,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menuBar?.onSettings = { [weak self] in self?.settings?.show() }
         menuBar?.onLens = { [weak self] in self?.lens?.start() }
         menuBar?.onToolbar = { [weak self] in self?.toolbar?.show() }
+        menuBar?.onStopRecording = { [weak self] in Task { await self?.record?.stop() } }
         editors?.onOpenSettings = { [weak self] in self?.settings?.show() }
 
         purgeHistory()
@@ -119,11 +132,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 selftest("toolbar: shown=\(self?.toolbar?.isShown ?? false) key=\(NSApp.keyWindow is CaptureToolbarPanel)")
             }
         }
-        if ProcessInfo.processInfo.environment["CHUP_SELFTEST"] == "record-probe" {
-            Task { await RecordProbe.run(folders: folders) }
+        if ProcessInfo.processInfo.environment["CHUP_SELFTEST"] == "record" {
+            Task { await RecordSelftest.run(record) }
         }
         // Tự kiểm thử: CHUP_SELFTEST=region|window mở thẳng chế độ chọn sau 1 giây (chỉ bản Debug).
-        if let mode = ProcessInfo.processInfo.environment["CHUP_SELFTEST"], !["editor", "stack", "settings", "translate", "lens", "lens-select", "record-probe", "toolbar"].contains(mode) {
+        if let mode = ProcessInfo.processInfo.environment["CHUP_SELFTEST"], !["editor", "stack", "settings", "translate", "lens", "lens-select", "record", "toolbar"].contains(mode) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
                 self?.capture(mode == "window" ? .window : .region)
             }
@@ -142,12 +155,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard let editors, editors.hasUnsavedChanges else { return .terminateNow }
+        let recording = record?.isRecording ?? false
+        let unsaved = editors?.hasUnsavedChanges ?? false
+        guard recording || unsaved else { return .terminateNow }
         Task {
-            let ok = await editors.confirmQuit()
+            // Đang quay thì dừng và lưu trước khi thoát.
+            if recording { await record?.stop() }
+            let ok = unsaved ? await editors?.confirmQuit() ?? true : true
             NSApp.reply(toApplicationShouldTerminate: ok)
         }
         return .terminateLater
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        VideoOutput.cleanUpTemporary()
     }
 
     #if DEBUG
@@ -253,7 +274,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .region: capture(.region)
         case .window: capture(.window)
         case .screen: capture(.fullScreen)
-        case .recordRegion, .recordScreen: break
+        case .recordRegion: record?.start(.region)
+        case .recordScreen: record?.start(.screen)
+        }
+    }
+
+    /// ⌘⇧5: đang quay (hoặc đếm ngược) thì dừng, không thì mở/đóng thanh công cụ.
+    private func toolbarKey() {
+        if let record, record.isActive {
+            Task { await record.stop() }
+        } else {
+            toolbar?.toggle()
         }
     }
 
