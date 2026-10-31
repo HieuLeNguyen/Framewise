@@ -52,6 +52,19 @@ struct SettingsView: View {
             Toggle("Đóng băng màn hình khi chọn vùng", isOn: $model.freezeScreen)
             Text("Tắt thì video và animation vẫn chạy trong lúc chọn vùng.").font(.caption).foregroundStyle(.secondary)
             Toggle("Giữ bóng đổ khi chụp cửa sổ", isOn: $model.windowShadow)
+            Section("Quay video") {
+                Toggle("Âm thanh hệ thống", isOn: $model.recordAudio)
+                Toggle("Hiện cú bấm chuột", isOn: $model.recordShowClicks)
+                Toggle("Đếm ngược 3 giây", isOn: $model.recordCountdown)
+                Picker("Khung hình/giây", selection: $model.recordFPS) {
+                    Text("30").tag(30)
+                    Text("60").tag(60)
+                }
+                .pickerStyle(.segmented)
+                .fixedSize()
+                Text("Mở thanh công cụ bằng ⇧⌘5 để quay vùng hoặc cả màn hình. Không ghi micro.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
         }
     }
 

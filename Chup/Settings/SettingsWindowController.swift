@@ -21,6 +21,7 @@ final class SettingsWindowController: NSWindowController {
 
     func show() {
         model.refreshFolder()
+        model.refreshRecordOptions()
         NSApp.activate()
         window?.orderFrontRegardless()
         window?.makeKeyAndOrderFront(nil)

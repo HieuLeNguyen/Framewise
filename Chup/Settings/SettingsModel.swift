@@ -22,6 +22,10 @@ final class SettingsModel {
     var annotationShadow: Bool { didSet { prefs.annotationShadow = annotationShadow } }
     var translateTarget: String { didSet { prefs.translateTarget = translateTarget } }
     var autoTranslate: Bool { didSet { prefs.autoTranslate = autoTranslate } }
+    var recordAudio: Bool { didSet { prefs.recordAudio = recordAudio } }
+    var recordShowClicks: Bool { didSet { prefs.recordShowClicks = recordShowClicks } }
+    var recordCountdown: Bool { didSet { prefs.recordCountdown = recordCountdown } }
+    var recordFPS: Int { didSet { prefs.recordFPS = recordFPS } }
     /// Ngôn ngữ đích chọn được: (mã, tên tiếng Việt), sắp theo tên.
     private(set) var targetLanguages: [(id: String, name: String)] = []
 
@@ -48,7 +52,19 @@ final class SettingsModel {
         annotationShadow = prefs.annotationShadow
         translateTarget = prefs.translateTarget
         autoTranslate = prefs.autoTranslate
+        recordAudio = prefs.recordAudio
+        recordShowClicks = prefs.recordShowClicks
+        recordCountdown = prefs.recordCountdown
+        recordFPS = prefs.recordFPS
         refreshFolder()
+    }
+
+    /// Tuỳ chọn quay cũng đổi được từ thanh công cụ ⌘⇧5: đọc lại mỗi khi mở Cài đặt.
+    func refreshRecordOptions() {
+        if recordAudio != prefs.recordAudio { recordAudio = prefs.recordAudio }
+        if recordShowClicks != prefs.recordShowClicks { recordShowClicks = prefs.recordShowClicks }
+        if recordCountdown != prefs.recordCountdown { recordCountdown = prefs.recordCountdown }
+        if recordFPS != prefs.recordFPS { recordFPS = prefs.recordFPS }
     }
 
     /// Danh sách ngôn ngữ Translation hỗ trợ; biến thể vùng trùng tên chỉ giữ mã ngắn nhất.

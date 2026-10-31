@@ -1,7 +1,7 @@
 # Chụp — Đợt D: Quay video, thanh công cụ ⌘⇧5
 
 - Ngày: 2026-10-30
-- Trạng thái: Đã duyệt thiết kế trong buổi trao đổi
+- Trạng thái: Đã làm xong (2026-10-31); spec đã cập nhật theo code
 - Liên quan: [Đợt A — chồng thẻ](2026-10-29-chup-overlay-stack-settings-design.md), [Đợt C — dịch trên màn hình](2026-10-30-chup-live-translate-design.md)
 - Đợt sau (không thuộc spec này): E — chụp trang dài.
 
@@ -32,7 +32,7 @@ Nhấn ⌘⇧5 (hoặc menu "Thanh công cụ chụp…") thì hiện một than
 - Mỗi nút gồm biểu tượng và nhãn. Bấm một nút thì thanh ẩn và **bắt đầu ngay**:
   - Ba nút chụp làm như ⌘⇧4, chụp cửa sổ, ⌘⇧3.
   - Hai nút quay xem mục 2.2.
-- Nút dùng lần trước được tô sẵn (`lastToolbarMode`). Nhấn Return thì chạy nút đó.
+- Nút dùng lần trước được tô sẵn (`lastToolbarMode`). ←/→ đổi nút tô, Return chạy nút đó.
 - Esc, ✕ hoặc bấm ra ngoài thanh thì đóng.
 - **Tuỳ chọn ▾** (menu) áp dụng cho quay, lưu trong `Preferences`:
 
@@ -54,7 +54,7 @@ Nhấn ⌘⇧5 (hoặc menu "Thanh công cụ chụp…") thì hiện một than
    - **Viền đỏ** 2 điểm bao quanh vùng quay, nằm **ngoài** vùng nên không lọt vào video. Quay màn hình thì không có viền.
    - **Biểu tượng trên thanh menu** đổi thành ô vuông đỏ kèm đồng hồ `0:12`. Bấm vào thì **dừng**.
    - Nhấn **⌘⇧5** lần nữa cũng **dừng** (không mở thanh công cụ khi đang quay).
-   - **Cú bấm chuột** (nếu bật): vòng tròn đỏ đường kính 36 điểm tại chỗ bấm, mờ dần trong 0,4 giây. Vòng này **có** trong video.
+   - **Cú bấm chuột** (nếu bật): vòng tròn đỏ đường kính 36 điểm tại chỗ bấm, nở ra trong 0,45 giây; giữ đậm nửa đầu rồi mờ dần, để video 30 fps bắt được vài khung rõ. Vòng này **có** trong video.
    - Con trỏ chuột có trong video.
    - Âm thanh hệ thống (nếu bật) có trong video; âm thanh của chính Chụp thì không.
 4. **Dừng:** đóng file, viền đỏ biến mất, biểu tượng thanh menu trở lại như cũ. Phát âm thanh chụp nếu `playSound` bật.
@@ -74,24 +74,27 @@ Trong lúc quay, ⌘⇧2/3/4 vẫn chụp ảnh như thường. Chỉ một lư�
 
 - Ảnh thu nhỏ là khung hình đầu tiên. Góc dưới-phải có nhãn thời lượng (`0:12`), giữa thẻ có biểu tượng ▶ mờ.
 - Rê chuột lên thẻ hiện các nút:
-  - **Copy:** đưa *file* `.mp4` vào clipboard, dán được vào Slack, Jira, Finder.
+  - **Copy:** đưa *file* `.mp4` vào clipboard, dán được vào Slack, Jira, Finder. Chân thẻ báo "Đã copy file" trong 1,5 giây.
   - **Lưu** (khi chưa có file) hoặc **Lưu thành…**
   - **GIF:** xuất GIF của cả clip vào thư mục lưu, rồi "Đã lưu GIF" kèm Hiện trong Finder.
-  - Ở các góc: **bút chì** (mở cửa sổ xem lại để cắt), Hiện trong Finder, Xoá, Đóng.
+  - Ở các góc: **kéo** (mở cửa sổ xem lại để cắt), Hiện trong Finder, Xoá, Đóng.
+  - Dòng trạng thái ở chân thẻ ("Đang tạo GIF… 40%", "Đã lưu GIF"); bấm "Đã lưu GIF" thì hiện file trong Finder.
+- "Sau khi chụp: không làm gì" vẫn hiện thẻ nếu clip chưa được lưu, để clip không mất.
 - Kéo thả thẻ ra ngoài: thả file `.mp4`.
 - Thẻ video không có nút Dịch.
 
 ### 2.5 Cửa sổ xem lại và cắt
 
-Mở bằng bút chì trên thẻ video:
+Mở bằng nút kéo trên thẻ video (mỗi clip một cửa sổ; mở lại thì đưa lên trước):
 
-- Cửa sổ thường, tiêu đề là tên file. Bên trong là trình phát `AVPlayerView` (phát, tua) và **thanh cắt** kiểu QuickTime (`beginTrimming`): kéo hai đầu vàng để bỏ đoạn đầu và đuôi.
-- Thanh dưới có ba nút:
-  - **Lưu MP4:** xuất đoạn đã cắt thành file mới `… (cắt).mp4` trong thư mục lưu, thẻ trỏ tới file mới.
-  - **Lưu GIF:** xuất đoạn đã cắt thành `.gif`.
-  - **Huỷ:** đóng cửa sổ.
-- Trong lúc xuất: thanh tiến trình. Huỷ được.
-- File gốc không bị ghi đè.
+- Cửa sổ thường 720×480, đổi cỡ được, tiêu đề là tên file. Bên trong là trình phát `AVPlayerView` (phát, tua) và **thanh cắt** của macOS (`beginTrimming`) bật sẵn: kéo hai đầu vàng rồi bấm **Cắt ngắn** (hoặc **Hủy** để giữ cả clip). Return/Esc thuộc về thanh cắt này.
+- Thanh dưới: dòng trạng thái ("Đoạn 0:00 – 0:02 (2,0 giây)", "Cả clip (0:03)"), rồi các nút:
+  - **Cắt lại:** bật lại thanh cắt.
+  - **Lưu GIF:** đoạn đã chọn (hoặc cả clip) thành `… (cắt).gif`.
+  - **Lưu MP4:** chỉ bật khi đã chọn đoạn. Xuất thành file mới `… (cắt).mp4` trong thư mục lưu (chép thẳng luồng, lỗi thì mã hoá lại), thẻ trỏ tới file mới.
+  - **Đóng:** đóng cửa sổ, huỷ lượt xuất đang chạy.
+- Trong lúc xuất: thanh tiến trình. Xong: "Đã lưu MP4/GIF" kèm nút Hiện trong Finder.
+- File gốc không bị ghi đè; cắt lại file "(cắt)" không thành "(cắt) (cắt)".
 
 ### 2.6 GIF
 
@@ -128,7 +131,7 @@ Thẻ video ─▶ bút chì ─▶ TrimWindow (AVPlayerView) ─▶ VideoExport
 | `FileNamer.baseName(for:prefix:)` | ChupCore | Tiền tố "Quay" cho video; mặc định vẫn "Chụp". |
 | `GIFPlan` | ChupCore | Từ thời lượng, kích thước nguồn, khoảng cắt ra danh sách thời điểm lấy khung (12 fps) và kích thước đích (≤ 800 px, chẵn). |
 | `DurationFormat` | ChupCore | `0:07`, `1:05`, `1:02:03`. |
-| `ScreenRecorder` | Chup/Record | `start(display:, rect:, options:, excluding:, including:) async throws -> URL`, `stop() async throws -> URL`. Dùng `SCStream` + `SCRecordingOutput` (macOS 15), `sourceRect`, `minimumFrameInterval`, `showsCursor = true`, `capturesAudio`, `excludesCurrentProcessAudio = true`. Bộ lọc loại trừ app Chụp, **trừ** cửa sổ vòng bấm. |
+| `ScreenRecorder` | Chup/Record | `start(display:, rect:, fps:, audio:, keep:, engine:) async throws -> URL`, `stop() async throws -> URL` (chờ file ghi xong, tối đa 5 giây nếu luồng đã chết). Dùng `SCStream` + `SCRecordingOutput` (macOS 15), `sourceRect`, `minimumFrameInterval`, `showsCursor = true`, `capturesAudio`, `excludesCurrentProcessAudio = true`. Bộ lọc loại trừ app Chụp, **trừ** cửa sổ vòng bấm. |
 | `RecordController` | Chup/Record | Điều phối: chọn vùng, đếm ngược, bắt đầu/dừng, viền đỏ, vòng bấm, đồng hồ trên thanh menu, chuyển file, đưa thẻ vào chồng. Lỗi thì hiện cảnh báo. |
 | `CountdownWindow` | Chup/Record | Panel trong suốt, số lớn 3‑2‑1. |
 | `RecordingFrameWindow` | Chup/Record | Viền đỏ quanh vùng (bỏ qua chuột). |
@@ -141,7 +144,7 @@ Thẻ video ─▶ bút chì ─▶ TrimWindow (AVPlayerView) ─▶ VideoExport
 | `ThumbnailCardView` (sửa) | Chup/QuickOverlay | Nhãn thời lượng, ▶, các nút riêng cho video. |
 | `QuickOverlayController` (sửa) | Chup/QuickOverlay | `show(video:)`, hành động Copy file / Lưu / GIF / cắt. |
 | `HotkeyService`, `MenuBarController`, `AppDelegate` (sửa) | Chup | ⌘⇧5 mở thanh hoặc dừng quay; trạng thái đang quay trên thanh menu. |
-| `SettingsView` (sửa) | Chup/Settings | Tab Chung: nhóm "Quay video" với 4 tuỳ chọn như mục 2.1. |
+| `SettingsView` (sửa) | Chup/Settings | Tab Chung: nhóm "Quay video" với 4 tuỳ chọn như mục 2.1; đọc lại mỗi khi mở Cài đặt vì thanh ⌘⇧5 cũng đổi được. |
 
 ### 3.3 Toạ độ và hiệu năng
 
@@ -172,6 +175,13 @@ Trong bản Debug có sandbox:
 - `NSPasteboard` với URL file `.mp4` dán được vào Finder và Slack.
 
 Nếu một mục không làm được: dừng và báo người dùng trước khi làm tiếp.
+
+**Kết quả (2026-10-31):**
+- Ghi .mp4 vào thư mục tạm, đúng vùng, đạt cả 30 và 60 khung/giây.
+- Ô của Chụp bị loại khỏi video, cửa sổ được giữ thì vẫn hiện.
+- Âm thanh hệ thống không hiện hộp thoại xin quyền nào.
+- Chuyển file vào thư mục lưu được.
+- Dán file vào Finder/Slack: còn chờ thử tay (mục 5.3).
 
 ### 5.1 Test đơn vị (ChupCore, viết test trước)
 
