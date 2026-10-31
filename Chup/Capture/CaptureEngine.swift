@@ -73,7 +73,8 @@ final class CaptureEngine {
 
     /// Bộ lọc dùng lại cho nhiều lần chụp vùng (khung ghim): loại trừ cả app Chụp nên cửa sổ mở sau
     /// (ô chữ gốc) cũng không lọt vào ảnh. Lấy danh sách cửa sổ tốn thời gian, nên chỉ làm khi cần.
-    func regionFilter(display id: CGDirectDisplayID) async throws -> (SCContentFilter, CGFloat) {
+    /// `keeping`: cửa sổ của Chụp vẫn phải hiện trong ảnh (ví dụ vòng cú bấm khi quay).
+    func regionFilter(display id: CGDirectDisplayID, keeping: Set<CGWindowID> = []) async throws -> (SCContentFilter, CGFloat) {
         let content = try await shareableContent()
         guard let screen = NSScreen.screens.first(where: { $0.displayID == id }),
               let display = content.displays.first(where: { $0.displayID == id }) else { throw CaptureError.displayNotFound }
@@ -81,10 +82,11 @@ final class CaptureEngine {
         guard let app = content.applications.first(where: { $0.processID == pid }) else {
             return (filter(display, content), screen.backingScaleFactor)
         }
-        var excepting: [SCWindow] = []
+        var kept = keeping
         #if DEBUG
-        excepting = content.windows.filter { Self.selftestVisibleWindows.contains($0.windowID) }
+        kept.formUnion(Self.selftestVisibleWindows)
         #endif
+        let excepting = content.windows.filter { kept.contains($0.windowID) }
         return (SCContentFilter(display: display, excludingApplications: [app], exceptingWindows: excepting), screen.backingScaleFactor)
     }
 
