@@ -13,6 +13,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let hotkeys = HotkeyService()
     private var purgeTimer: Timer?
     private var lens: LensController?
+    private var toolbar: CaptureToolbar?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Chỉ một bản Chụp được giữ phím tắt; bản mở sau tự thoát.
@@ -64,13 +65,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.coordinator = coordinator
         let lens = LensController(coordinator: coordinator, prefs: prefs)
         self.lens = lens
+        let toolbar = CaptureToolbar(prefs: prefs)
+        toolbar.onPick = { [weak self] mode in self?.toolbarPicked(mode) }
+        self.toolbar = toolbar
 
         hotkeys.onAction = { [weak self] action in
             switch action {
             case .fullScreen: self?.capture(.fullScreen)
             case .region: self?.capture(.region)
-            // Thanh công cụ ⌘⇧5 sẽ có ở Nhiệm vụ 15; tạm thời mở chọn vùng.
-            case .toolbar: self?.capture(.region)
+            case .toolbar: self?.toolbar?.toggle()
             case .lens: self?.lens?.start()
             }
         }
@@ -82,6 +85,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menuBar?.onShowRecent = { Task { await quickOverlay.showRecent() } }
         menuBar?.onSettings = { [weak self] in self?.settings?.show() }
         menuBar?.onLens = { [weak self] in self?.lens?.start() }
+        menuBar?.onToolbar = { [weak self] in self?.toolbar?.show() }
         editors?.onOpenSettings = { [weak self] in self?.settings?.show() }
 
         purgeHistory()
@@ -109,11 +113,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if ProcessInfo.processInfo.environment["CHUP_SELFTEST"] == "lens" {
             Task { await LensSelftest.run(lens) }
         }
+        if ProcessInfo.processInfo.environment["CHUP_SELFTEST"] == "toolbar" {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+                self?.toolbar?.show()
+                selftest("toolbar: shown=\(self?.toolbar?.isShown ?? false) key=\(NSApp.keyWindow is CaptureToolbarPanel)")
+            }
+        }
         if ProcessInfo.processInfo.environment["CHUP_SELFTEST"] == "record-probe" {
             Task { await RecordProbe.run(folders: folders) }
         }
         // Tự kiểm thử: CHUP_SELFTEST=region|window mở thẳng chế độ chọn sau 1 giây (chỉ bản Debug).
-        if let mode = ProcessInfo.processInfo.environment["CHUP_SELFTEST"], !["editor", "stack", "settings", "translate", "lens", "lens-select", "record-probe"].contains(mode) {
+        if let mode = ProcessInfo.processInfo.environment["CHUP_SELFTEST"], !["editor", "stack", "settings", "translate", "lens", "lens-select", "record-probe", "toolbar"].contains(mode) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
                 self?.capture(mode == "window" ? .window : .region)
             }
@@ -236,6 +246,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
               let guess = Translator.detectLanguage(text), guess.confidence >= 0.5,
               !Translator.sameLanguage(guess.language, Locale.Language(identifier: target)) else { return nil }
         return lines
+    }
+
+    private func toolbarPicked(_ mode: ToolbarMode) {
+        switch mode {
+        case .region: capture(.region)
+        case .window: capture(.window)
+        case .screen: capture(.fullScreen)
+        case .recordRegion, .recordScreen: break
+        }
     }
 
     private func capture(_ mode: CaptureCoordinator.Mode) {
