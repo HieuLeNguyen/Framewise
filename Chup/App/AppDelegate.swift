@@ -138,6 +138,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 selftest("toolbar: shown=\(self?.toolbar?.isShown ?? false) key=\(NSApp.keyWindow is CaptureToolbarPanel)")
             }
         }
+        if ProcessInfo.processInfo.environment["CHUP_SELFTEST"] == "scroll-probe" {
+            Task { await ScrollProbe.run(history: history, editors: editors) }
+        }
         if ProcessInfo.processInfo.environment["CHUP_SELFTEST"] == "record" {
             Task { await RecordSelftest.run(record, overlay: quickOverlay) }
         }
@@ -149,7 +152,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         // Tự kiểm thử: CHUP_SELFTEST=region|window mở thẳng chế độ chọn sau 1 giây (chỉ bản Debug).
-        if let mode = ProcessInfo.processInfo.environment["CHUP_SELFTEST"], !["editor", "stack", "settings", "translate", "lens", "lens-select", "record", "trim", "toolbar"].contains(mode) {
+        if let mode = ProcessInfo.processInfo.environment["CHUP_SELFTEST"], !["editor", "stack", "settings", "translate", "lens", "lens-select", "record", "trim", "toolbar", "scroll-probe"].contains(mode) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
                 self?.capture(mode == "window" ? .window : .region)
             }
