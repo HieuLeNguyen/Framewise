@@ -30,6 +30,8 @@ final class ScrollCaptureController {
     private var statusTimer: Timer?
     private var lastAppended = Date.distantPast
     private var lastNoMatch = Date.distantPast
+    /// Đầu chuỗi khung không khớp liên tiếp; `nil` khi khung gần nhất khớp được với mốc.
+    private var noMatchSince: Date?
     private var counts: [String: Int] = [:]
     private var millis: [Double] = []
 
@@ -66,6 +68,7 @@ final class ScrollCaptureController {
         millis = []
         lastAppended = .distantPast
         lastNoMatch = .distantPast
+        noMatchSince = nil
         model.status = .start
         model.preview = nil
         model.pixelWidth = 0
@@ -166,8 +169,15 @@ final class ScrollCaptureController {
         model.pixelHeight = update.height
         if let preview = update.preview { model.preview = preview }
         switch update.step {
-        case .appended: lastAppended = Date()
-        case .noMatch: lastNoMatch = Date()
+        case .appended:
+            lastAppended = Date()
+            noMatchSince = nil
+        case .unchanged, .scrolledBack:
+            noMatchSince = nil
+        case .noMatch:
+            if counts["noMatch", default: 0] <= 40 { selftest("scroll: không khớp — \(update.diagnostics)") }
+            lastNoMatch = Date()
+            if noMatchSince == nil { noMatchSince = lastNoMatch }
         case .limitReached:
             Task { await complete(failure: nil, limit: true) }
             return
@@ -176,13 +186,19 @@ final class ScrollCaptureController {
         refreshStatus()
     }
 
-    /// "Cuộn chậm lại" giữ 1,5 giây sau lần không khớp cuối; "Đang ghép…" 0,8 giây sau lần nối cuối.
+    /// "Cuộn chậm lại" giữ 1,5 giây sau lần không khớp cuối; không khớp liên tục quá 1,2 giây nghĩa là nội dung
+    /// đã đi quá xa chỗ ghép cuối, phải cuộn lên lại. "Đang ghép…" 0,8 giây sau lần nối cuối.
     /// Màn hình đứng yên thì không có khung mới, nên đồng hồ cũng gọi hàm này.
     private func refreshStatus() {
         guard case .capturing = state else { return }
         let now = Date()
-        model.status = now.timeIntervalSince(lastNoMatch) < 1.5 ? .slowDown
-            : now.timeIntervalSince(lastAppended) < 0.8 ? .stitching : .start
+        let old = model.status
+        defer { if model.status != old { selftest("scroll: \(model.statusText)") } }
+        if now.timeIntervalSince(lastNoMatch) < 1.5 {
+            model.status = noMatchSince.map { now.timeIntervalSince($0) > 1.2 } == true ? .lost : .slowDown
+        } else {
+            model.status = now.timeIntervalSince(lastAppended) < 0.8 ? .stitching : .start
+        }
     }
 
     private func tearDown() {

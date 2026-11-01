@@ -15,6 +15,8 @@ final class ScrollProcessor: @unchecked Sendable {
         var preview: CGImage?
         /// Thời gian xử lý khung này.
         var millis: Double
+        /// Chẩn đoán khi không khớp.
+        var diagnostics = ""
     }
 
     private let stitcher: ScrollStitcher
@@ -43,36 +45,25 @@ final class ScrollProcessor: @unchecked Sendable {
             break
         }
         return Update(step: step, width: canvas.width, height: stitcher.totalHeight, preview: preview,
-                      millis: (CACurrentMediaTime() - t0) * 1000)
+                      millis: (CACurrentMediaTime() - t0) * 1000, diagnostics: step == .noMatch ? stitcher.diagnostics : "")
     }
 
     func compose() -> CGImage? {
         canvas.compose(footer: stitcher.stickyFooter)
     }
 
-    /// 64 mẫu xám mỗi hàng tại các cột chia đều (bỏ 4 % mỗi mép).
+    /// Mẫu xám mỗi hàng tại các cột chia đều.
     private func signature(_ buffer: CVPixelBuffer) -> RowSignature {
         let width = CVPixelBufferGetWidth(buffer), height = CVPixelBufferGetHeight(buffer)
-        if columns.isEmpty || columns.last! >= width { columns = RowSignature.sampleColumns(width: width) }
-        let samples = columns.count
-        var values = [UInt8](repeating: 0, count: height * samples)
+        // Lấy dày (tối đa 512 mẫu) để phân biệt các đoạn chỉ khác vài nét, như số dòng.
+        if columns.isEmpty || columns.last! >= width {
+            columns = RowSignature.sampleColumns(width: width, samples: min(512, max(8, width * 9 / 10)))
+        }
         CVPixelBufferLockBaseAddress(buffer, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
         guard let base = CVPixelBufferGetBaseAddress(buffer)?.assumingMemoryBound(to: UInt8.self) else {
-            return RowSignature(rows: height, samples: samples, values: values)
+            return RowSignature(rows: height, samples: columns.count, values: [UInt8](repeating: 0, count: height * columns.count))
         }
-        let stride = CVPixelBufferGetBytesPerRow(buffer)
-        columns.withUnsafeBufferPointer { cols in
-            values.withUnsafeMutableBufferPointer { out in
-                for y in 0..<height {
-                    let row = base + y * stride
-                    for i in 0..<samples {
-                        let px = row + cols[i] * 4   // BGRA
-                        out[y * samples + i] = UInt8((77 * Int(px[2]) + 150 * Int(px[1]) + 29 * Int(px[0])) >> 8)
-                    }
-                }
-            }
-        }
-        return RowSignature(rows: height, samples: samples, values: values)
+        return RowSignature(bgra: base, height: height, bytesPerRow: CVPixelBufferGetBytesPerRow(buffer), columns: columns)
     }
 }

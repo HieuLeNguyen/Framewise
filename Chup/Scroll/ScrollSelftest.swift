@@ -7,8 +7,12 @@ import UniformTypeIdentifiers
 /// - `CHUP_SELFTEST=scroll`: cửa sổ mẫu 500×600 điểm (header hồng dính 44 điểm, tài liệu 5 000 điểm, mỗi dòng 40 điểm
 ///   có dải màu riêng ở mép trái), tự cuộn bằng mã (có một lần cuộn lên), rồi kiểm ảnh ghép: chiều cao, số header,
 ///   màu dải mép trái từng hàng.
-/// - `CHUP_SELFTEST=scroll-region`, `CHUP_SELFTEST_RECT=x,y,w,h` (điểm, gốc trên-trái màn hình chính),
+/// - `CHUP_SELFTEST=scroll-region`, `CHUP_SELFTEST_RECT=x,y,w,h` (điểm, toạ độ toàn cục
+///   gốc trên-trái màn hình chính, màn hình nào cũng được),
 ///   `CHUP_SELFTEST_SECONDS=n`: chụp vùng đó trong n giây (cuộn từ ngoài), ghi ảnh ra tmp/scroll-result.png.
+/// - `CHUP_SELFTEST=scroll-text`, `CHUP_SELFTEST_SECONDS=n`: cửa sổ chữ thật (NSTextView, nền tối, 400 dòng đánh số,
+///   nội dung lặp chu kỳ 260 dòng) nằm trên cùng; ghi khung cửa sổ vào log để cuộn từ ngoài bằng sự kiện chuột thật.
+///   Hết giờ thì đọc chữ trên ảnh ghép và kiểm số dòng liên tục, không lặp, không hở.
 @MainActor
 enum ScrollSelftest {
     private static let rowHeight: CGFloat = 40
@@ -60,21 +64,85 @@ enum ScrollSelftest {
 
     static func runRegion(_ scroll: ScrollCaptureController?) async {
         let env = ProcessInfo.processInfo.environment
-        guard let scroll, let screen = NSScreen.screens.first, let id = screen.displayID,
+        guard let scroll, let main = NSScreen.screens.first,
               let v = env["CHUP_SELFTEST_RECT"]?.split(separator: ",").compactMap({ Double($0) }), v.count == 4 else { return }
         let seconds = env["CHUP_SELFTEST_SECONDS"].flatMap(Double.init) ?? 8
-        let rect = CGRect(x: v[0], y: v[1], width: v[2], height: v[3])
+        // Toạ độ toàn cục gốc trên-trái màn hình chính → Cocoa → màn hình chứa vùng.
+        let cocoa = CGRect(x: v[0], y: main.frame.maxY - v[1] - v[3], width: v[2], height: v[3])
+        guard let screen = NSScreen.screens.first(where: { $0.frame.contains(CGPoint(x: cocoa.midX, y: cocoa.midY)) }),
+              let id = screen.displayID else { return }
+        let rect = CGRect(x: cocoa.minX - screen.frame.minX, y: screen.frame.maxY - cocoa.maxY, width: cocoa.width, height: cocoa.height)
         var result: CGImage?
         scroll.selftestImage = { result = $0 }
         try? await Task.sleep(for: .seconds(1))
-        await scroll.begin(.init(displayID: id, rect: rect,
-                                 cocoaFrame: CGRect(x: screen.frame.minX + rect.minX, y: screen.frame.maxY - rect.maxY,
-                                                    width: rect.width, height: rect.height)))
+        await scroll.begin(.init(displayID: id, rect: rect, cocoaFrame: cocoa))
         try? await Task.sleep(for: .seconds(seconds))
         await scroll.finish()
         scroll.selftestImage = nil
         if let result { write(result, "scroll-result.png") }
         selftest("scroll-region: xong \(result.map { "\($0.width)×\($0.height)" } ?? "không có ảnh")")
+    }
+
+    static func runText(_ scroll: ScrollCaptureController?) async {
+        let env = ProcessInfo.processInfo.environment
+        guard let scroll, let screen = NSScreen.screens.first, let id = screen.displayID else { return }
+        let seconds = env["CHUP_SELFTEST_SECONDS"].flatMap(Double.init) ?? 12
+        let frame = CGRect(x: screen.visibleFrame.minX + 100, y: screen.visibleFrame.maxY - 420 - 100, width: 620, height: 420)
+        let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.level = .statusBar
+        window.appearance = NSAppearance(named: .darkAqua)
+        let textScroll = NSTextView.scrollableTextView()
+        textScroll.frame = CGRect(origin: .zero, size: frame.size)
+        let text = textScroll.documentView as! NSTextView
+        text.isEditable = false
+        text.isSelectable = false
+        text.font = .monospacedSystemFont(ofSize: 13, weight: .regular)
+        text.string = sampleText()
+        window.contentView = textScroll
+        window.orderFrontRegardless()
+        CaptureEngine.selftestVisibleWindows = [CGWindowID(window.windowNumber)]
+        // Toạ độ toàn cục gốc trên-trái, để công cụ ngoài đặt con trỏ vào giữa cửa sổ.
+        selftest("scroll-text: cửa sổ \(Int(frame.minX)),\(Int(screen.frame.maxY - frame.maxY)),\(Int(frame.width)),\(Int(frame.height))")
+        var result: CGImage?
+        scroll.selftestImage = { result = $0 }
+        try? await Task.sleep(for: .milliseconds(500))
+        await scroll.begin(.init(displayID: id,
+                                 rect: CGRect(x: frame.minX - screen.frame.minX, y: screen.frame.maxY - frame.maxY,
+                                              width: frame.width, height: frame.height),
+                                 cocoaFrame: frame))
+        try? await Task.sleep(for: .seconds(seconds))
+        await scroll.finish()
+        scroll.selftestImage = nil
+        window.orderOut(nil)
+        CaptureEngine.selftestVisibleWindows = []
+        guard let result else {
+            selftest("scroll-text: LỖI không có ảnh")
+            return
+        }
+        if env["CHUP_SELFTEST_KEEP"] == "1" { write(result, "scroll-result.png") }
+        let lines = (try? await TextRecognizer.recognize(result)) ?? []
+        // Chỉ lấy dòng mở đầu bằng "NNN." (dòng bị ngắt thì không có số). Ghép sai thì số lùi lại hoặc nhảy cóc nhiều.
+        let numbers = lines.sorted { $0.rect.minY < $1.rect.minY }.compactMap { line -> Int? in
+            guard let match = line.text.firstMatch(of: /^\s*(\d{3})\./) else { return nil }
+            return Int(match.1)
+        }
+        let pairs = zip(numbers, numbers.dropFirst())
+        let backwards = pairs.filter { $1 <= $0 }
+        let missing = pairs.reduce(0) { $0 + max(0, $1.1 - $1.0 - 1) }
+        selftest("scroll-text: ảnh \(result.width)×\(result.height), đọc được dòng \(numbers.first ?? 0)…\(numbers.last ?? 0) "
+                 + "(\(numbers.count) số), lùi \(backwards.count)\(backwards.prefix(5).map { " \($0)→\($1)" }.joined()), thiếu \(missing)")
+
+        selftest("scroll-text: xong")
+    }
+
+    /// 400 dòng "NNN. …", nội dung sau số dòng lặp lại mỗi 260 dòng (như log hay code lặp).
+    private static func sampleText() -> String {
+        let words = "ghép ảnh cuộn trang dài kiểm thử TextEdit Chụp màn hình nội dung mẫu dòng chữ tiếng Việt có dấu".split(separator: " ")
+        return (1...400).map { i in
+            let n = 6 + (i * 7) % 13
+            return String(format: "%03d. ", i) + (0..<n).map { words[(i * 3 + $0) % words.count] }.joined(separator: " ")
+        }.joined(separator: "\n")
     }
 
     /// Chiều cao = (600 + quãng cuộn) × scale; đúng một header; dải mép trái từng hàng đúng màu dòng.

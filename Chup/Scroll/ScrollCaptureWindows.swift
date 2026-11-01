@@ -37,7 +37,7 @@ final class ScrollBorderWindow {
 /// Trạng thái panel điều khiển chụp cuộn.
 @MainActor @Observable
 final class ScrollPanelModel {
-    enum Status { case start, stitching, slowDown, limit, saving }
+    enum Status { case start, stitching, slowDown, lost, limit, saving }
 
     var status = Status.start
     var preview: CGImage?
@@ -51,6 +51,7 @@ final class ScrollPanelModel {
         case .start: "Cuộn xuống để chụp"
         case .stitching: "Đang ghép…"
         case .slowDown: "Cuộn chậm lại"
+        case .lost: "Cuộn lên lại chỗ cũ"
         case .limit: "Đã đạt chiều dài tối đa"
         case .saving: "Đang lưu…"
         }
@@ -145,7 +146,7 @@ private struct ScrollPanelView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(model.statusText)
                 .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(model.status == .slowDown ? Color.orange : .primary)
+                .foregroundStyle(model.status == .slowDown || model.status == .lost ? Color.orange : .primary)
                 .contentTransition(.opacity)
                 .animation(.easeOut(duration: 0.15), value: model.status)
             preview

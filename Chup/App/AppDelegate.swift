@@ -145,6 +145,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if ProcessInfo.processInfo.environment["CHUP_SELFTEST"] == "scroll" {
             Task { await ScrollSelftest.run(scroll) }
         }
+        if ProcessInfo.processInfo.environment["CHUP_SELFTEST"] == "scroll-text" {
+            Task { await ScrollSelftest.runText(scroll) }
+        }
         if ProcessInfo.processInfo.environment["CHUP_SELFTEST"] == "scroll-region" {
             Task { await ScrollSelftest.runRegion(scroll) }
         }
@@ -159,7 +162,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         // Tự kiểm thử: CHUP_SELFTEST=region|window mở thẳng chế độ chọn sau 1 giây (chỉ bản Debug).
-        if let mode = ProcessInfo.processInfo.environment["CHUP_SELFTEST"], !["editor", "stack", "settings", "translate", "lens", "lens-select", "record", "trim", "toolbar", "scroll", "scroll-region"].contains(mode) {
+        if let mode = ProcessInfo.processInfo.environment["CHUP_SELFTEST"], !["editor", "stack", "settings", "translate", "lens", "lens-select", "record", "trim", "toolbar", "scroll", "scroll-region", "scroll-text"].contains(mode) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
                 self?.capture(mode == "window" ? .window : .region)
             }

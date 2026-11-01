@@ -14,11 +14,19 @@ public struct ScrollTuning: Sendable {
     public var maxStickyFraction = 0.4
     public var minBandRows = 48
     /// Tìm thô với mọi độ dời trên tín hiệu gộp cột còn `coarseSamples` mẫu, so cách `coarseRowStride` hàng;
-    /// rồi tinh chỉnh `seeds` ứng viên tốt nhất ±`refine` hàng ở đủ mẫu.
+    /// rồi tinh chỉnh `seeds` ứng viên tốt nhất ±`refine` hàng ở đủ mẫu, so cách `refineRowStride` hàng.
     public var coarseSamples = 8
-    public var coarseRowStride = 2
+    public var coarseRowStride = 4
+    public var refineRowStride = 2
     public var refine = 2
     public var seeds = 6
+    /// Xác minh: trong phần chồng nhau, ít nhất `verifyFraction` số hàng có nét (tương phản ≥ `textured`)
+    /// phải trùng khít — trung bình ≤ `sameRow` và không điểm nào lệch quá `maxPixelDiff`. Ảnh màn hình cuộn thật
+    /// chép y nguyên từng điểm; nội dung chỉ "na ná" (log, code lặp, khác mỗi số dòng) thì không qua.
+    public var verifyFraction = 0.9
+    public var maxPixelDiff = 48
+    public var textured = 16
+    public var minTexturedRows = 4
     public var maxHeight = 30_000
 
     public init() {}
@@ -49,6 +57,9 @@ public final class ScrollStitcher {
     public private(set) var stickyFooter = 0
     /// Chiều cao ảnh nếu kết thúc lúc này.
     public private(set) var totalHeight = 0
+
+    /// Mô tả ngắn lần `add` gần nhất không khớp (để ghi log chẩn đoán).
+    public private(set) var diagnostics = ""
 
     private var anchor: RowSignature?
     private var anchorCoarse: RowSignature?
@@ -85,17 +96,28 @@ public final class ScrollStitcher {
         for candidate in candidates.sorted(by: { $0.cost < $1.cost }) where seeds.count < tuning.seeds {
             if !seeds.contains(where: { abs($0 - candidate.dy) <= tuning.refine }) { seeds.append(candidate.dy) }
         }
-        let full = { (dy: Int) in Self.cost(anchor, sig, dy, h, n - f) }
+        let full = { (dy: Int) in Self.cost(anchor, sig, dy, h, n - f, stride: self.tuning.refineRowStride) }
         if full(0) <= tuning.sameRow { return .unchanged }
         let refined = seeds.map { seed in
             (max(-maxDy, seed - tuning.refine)...min(maxDy, seed + tuning.refine))
                 .map { (dy: $0, cost: full($0)) }.min { $0.cost < $1.cost }!
         }
-        guard let (dy, cost) = refined.min(by: { $0.cost < $1.cost }), cost <= tuning.maxCost else { return .noMatch }
-        if dy == 0 { return .unchanged }
+        guard let best = refined.min(by: { $0.cost < $1.cost }) else { return .noMatch }
+        if best.dy == 0 { return .unchanged }
 
-        // Mơ hồ: một độ dời khác xa hẳn cũng khớp gần bằng.
-        if let other = refined.filter({ abs($0.dy - dy) > tuning.separation }).map(\.cost).min() {
+        // Chỉ tin các ứng viên trùng khít; còn nhiều ứng viên trùng khít ở xa nhau (hoa văn lặp) là mơ hồ.
+        // Xác minh theo thứ tự chi phí tăng dần; đủ hai ứng viên là biết có mơ hồ hay không.
+        var verified: [(dy: Int, cost: Double)] = []
+        for candidate in refined.sorted(by: { $0.cost < $1.cost }) where candidate.cost <= tuning.maxCost && verified.count < 2 {
+            if verify(anchor, sig, candidate.dy, h, n - f) { verified.append(candidate) }
+        }
+        guard let (dy, cost) = verified.min(by: { $0.cost < $1.cost }) else {
+            let (textured, same) = match(anchor, sig, best.dy, h, n - f)
+            diagnostics = "dy \(best.dy) chi phí \(String(format: "%.1f", best.cost)) trùng \(same)/\(textured) dải \(h)..<\(n - f)"
+            return .noMatch
+        }
+        if dy == 0 { return .unchanged }
+        if let other = verified.filter({ abs($0.dy - dy) > tuning.separation }).map(\.cost).min() {
             guard other >= cost * tuning.ambiguity, other - cost >= tuning.minMargin else { return .noMatch }
         }
 
@@ -120,6 +142,31 @@ public final class ScrollStitcher {
         var f = 0
         while f < limit, a.rowDiff(a.rows - 1 - f, b, a.rows - 1 - f) <= tuning.sameRow { f += 1 }
         return (h, f)
+    }
+
+    private func verify(_ anchor: RowSignature, _ sig: RowSignature, _ dy: Int, _ lo: Int, _ hi: Int) -> Bool {
+        let (textured, same) = match(anchor, sig, dy, lo, hi)
+        return textured >= tuning.minTexturedRows && Double(same) >= tuning.verifyFraction * Double(textured)
+    }
+
+    /// Số hàng có nét trong phần chồng nhau, và số hàng trong đó trùng khít.
+    private func match(_ anchor: RowSignature, _ sig: RowSignature, _ dy: Int, _ lo: Int, _ hi: Int) -> (Int, Int) {
+        let start = max(lo, lo - dy), end = min(hi, hi - dy)
+        guard end > start else { return (0, 0) }
+        let n = sig.samples
+        var textured = 0, same = 0
+        anchor.values.withUnsafeBufferPointer { p in
+            sig.values.withUnsafeBufferPointer { q in
+                for y in start..<end {
+                    let a = p.baseAddress! + (y + dy) * n, b = q.baseAddress! + y * n
+                    guard RowSignature.rowRange(a, n) >= tuning.textured else { continue }
+                    textured += 1
+                    if Double(RowSignature.rowSum(a, b, n)) <= tuning.sameRow * Double(n),
+                       RowSignature.rowMax(a, b, n) <= tuning.maxPixelDiff { same += 1 }
+                }
+            }
+        }
+        return (textured, same)
     }
 
     /// Chi phí khi nội dung đã cuộn lên `dy` hàng: hàng `y` của khung mới so với hàng `y + dy` của mốc,

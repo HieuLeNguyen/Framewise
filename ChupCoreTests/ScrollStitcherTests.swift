@@ -7,9 +7,34 @@ private struct Page {
     var rows: [[UInt8]]
 
     /// Hàng giả ngẫu nhiên, không lặp.
-    static func random(_ count: Int, seed: UInt64 = 1) -> Page {
+    static func random(_ count: Int, seed: UInt64 = 1, samples: Int = 64) -> Page {
         var rng = SplitMix(seed)
-        return Page(rows: (0..<count).map { _ in (0..<64).map { _ in UInt8.random(in: 0...255, using: &rng) } })
+        return Page(rows: (0..<count).map { _ in (0..<samples).map { _ in UInt8.random(in: 0...255, using: &rng) } })
+    }
+
+    /// Văn bản lặp lại sau mỗi 260 hàng, chỉ khác "số dòng" ở 8 mẫu đầu (trên 512) — như log hay code lặp.
+    static func nearPeriodic(_ count: Int) -> Page {
+        let base = darkText(260, samples: 512)
+        return Page(rows: (0..<count).map { y in
+            var row = base.rows[y % 260]
+            if y % 17 < 11 {
+                var rng = SplitMix(UInt64(y / 17) &+ 77)
+                for i in 0..<8 { row[i] = Int.random(in: 0..<2, using: &rng) == 0 ? 0 : 220 }
+            }
+            return row
+        })
+    }
+
+    /// Chữ sáng thưa trên nền tối (TextEdit chế độ tối): cứ 17 hàng có một dòng chữ cao 11 hàng,
+    /// dài ngẫu nhiên; trong dòng, mẫu là nét chữ (200) với xác suất 30 %, còn lại là nền (0).
+    static func darkText(_ count: Int, seed: UInt64 = 3, samples: Int = 64) -> Page {
+        var rng = SplitMix(seed)
+        var length = 0
+        return Page(rows: (0..<count).map { y in
+            if y % 17 == 0 { length = Int.random(in: samples / 3...samples, using: &rng) }
+            guard y % 17 < 11 else { return [UInt8](repeating: 0, count: samples) }
+            return (0..<samples).map { i in i < length && Int.random(in: 0..<10, using: &rng) < 3 ? 200 : 0 }
+        })
     }
 
     /// Kiểu văn bản: nền trắng, cứ 30 hàng có một dòng chữ cao 12 hàng.
@@ -33,7 +58,7 @@ private func frame(_ page: Page, at offset: Int, height: Int = 800, header: Int 
     var rng = SplitMix(seed &+ UInt64(offset) &* 31)
     var values: [UInt8] = []
     var ids: [Int] = []
-    let fixed = Page.random(header + footer, seed: 999)
+    let fixed = Page.random(header + footer, seed: 999, samples: page.rows[0].count)
     for y in 0..<height {
         let row: [UInt8]
         if y < header {
@@ -50,7 +75,7 @@ private func frame(_ page: Page, at offset: Int, height: Int = 800, header: Int 
             return UInt8(clamping: Int(v) + Int.random(in: -noise...noise, using: &rng))
         }
     }
-    return Frame(sig: RowSignature(rows: height, samples: 64, values: values), ids: ids)
+    return Frame(sig: RowSignature(rows: height, samples: page.rows[0].count, values: values), ids: ids)
 }
 
 /// Ghép theo đúng quy tắc của spec 3.2: khung đầu [0, rows − F), các dải, chân của khung nối cuối.
@@ -141,6 +166,44 @@ final class ScrollStitcherTests: XCTestCase {
                        expected(from: 0, through: offset + 756, header: 44))
     }
 
+    func testSparseDarkTextJumpIsNoMatch() {
+        // Nhảy quá phần chồng nhau trên trang chữ thưa nền tối: không được ghép nhầm vào chỗ "na ná".
+        let page = Page.darkText(6000)
+        let offsets = [0, 300, 2400, 2500, 1900, 600, 700]
+        let frames = offsets.map { frame(page, at: $0) }
+        let (s, steps) = run(frames)
+        XCTAssertEqual(steps[1].dy, 300)
+        XCTAssertEqual(Array(steps[2...4]), [.noMatch, .noMatch, .noMatch])
+        XCTAssertEqual(steps[5].dy, 300)
+        XCTAssertEqual(steps[6].dy, 100)
+        XCTAssertEqual(rebuild(frames, steps, footer: s.stickyFooter), expected(from: 0, through: 700 + 800))
+    }
+
+    func testNearDuplicateContentIsNotConfused() {
+        // Mốc ở 300; khung mới ở 1260 (quá phần chồng nhau). Dời 440 trùng nội dung chu kỳ 260 trừ "số dòng":
+        // không được ghép. Rồi cuộn về 700 thì ghép đúng.
+        let page = Page.nearPeriodic(3000)
+        let frames = [0, 300, 1260, 700].map { frame(page, at: $0) }
+        let (s, steps) = run(frames)
+        XCTAssertEqual(steps[1].dy, 300)
+        XCTAssertEqual(steps[2], .noMatch)
+        XCTAssertEqual(steps[3].dy, 400)
+        XCTAssertEqual(rebuild(frames, steps, footer: s.stickyFooter), expected(from: 0, through: 1500))
+    }
+
+    func testDarkTextSteadyScroll() {
+        let page = Page.darkText(4000)
+        var offset = 0
+        var frames = [frame(page, at: 0, header: 30)]
+        for dy in [17, 40, 133, 300, 51] {
+            offset += dy
+            frames.append(frame(page, at: offset, header: 30))
+        }
+        let (s, steps) = run(frames)
+        XCTAssertEqual(steps.map(\.dy), [nil, 17, 40, 133, 300, 51])
+        XCTAssertEqual(rebuild(frames, steps, footer: s.stickyFooter), expected(from: 0, through: offset + 770, header: 30))
+    }
+
     func testUnchanged() {
         let page = Page.random(2000)
         let (_, steps) = run([frame(page, at: 100), frame(page, at: 100), frame(page, at: 100, noise: 1, seed: 7)])
@@ -208,11 +271,24 @@ final class ScrollStitcherTests: XCTestCase {
 
 final class RowSignatureTests: XCTestCase {
     func testSampleColumnsSkipMargins() {
+        // Lề trái 0,5 %, lề phải 4 % (thanh cuộn nổi).
         let cols = RowSignature.sampleColumns(width: 1000, samples: 64)
         XCTAssertEqual(cols.count, 64)
-        XCTAssertEqual(cols.first, 40)
+        XCTAssertEqual(cols.first, 5)
         XCTAssertEqual(cols.last, 959)
         XCTAssertEqual(cols, cols.sorted())
+    }
+
+    func testBGRALuma() {
+        // Hai hàng, mỗi hàng 3 điểm BGRA, có đệm cuối hàng; lấy cột 0 và 2.
+        let row1: [UInt8] = [255, 255, 255, 255, 0, 0, 255, 255, 0, 255, 0, 255, 9, 9, 9, 9]
+        let row2: [UInt8] = [0, 0, 0, 255, 255, 0, 0, 255, 10, 20, 30, 255, 9, 9, 9, 9]
+        var px = row1 + row2
+        let sig = px.withUnsafeMutableBufferPointer {
+            RowSignature(bgra: $0.baseAddress!, height: 2, bytesPerRow: 16, columns: [0, 2])
+        }
+        // Trắng → 255; xanh lá thuần → 150·255 >> 8 = 149; đen → 0; R30 G20 B10 → 5600 >> 8 = 21.
+        XCTAssertEqual(sig.values, [255, 149, 0, 21])
     }
 
     func testRowDiff() {
