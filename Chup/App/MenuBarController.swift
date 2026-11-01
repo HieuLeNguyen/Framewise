@@ -9,6 +9,7 @@ final class MenuBarController: NSObject {
     var onShowRecent: (() -> Void)?
     var onSettings: (() -> Void)?
     var onLens: (() -> Void)?
+    var onScroll: (() -> Void)?
     var onToolbar: (() -> Void)?
     var onStopRecording: (() -> Void)?
     private var menu: NSMenu?
@@ -29,6 +30,7 @@ final class MenuBarController: NSObject {
         menu.addItem(item("Chụp vùng", #selector(captureRegion), shortcut: "4"))
         menu.addItem(item("Chụp cửa sổ", #selector(captureWindow)))
         menu.addItem(item("Chụp toàn màn hình", #selector(captureFullScreen), shortcut: "3"))
+        menu.addItem(item("Chụp trang dài", #selector(scroll)))
         menu.addItem(item("Dịch trên màn hình", #selector(lens), shortcut: "2"))
         menu.addItem(item("Thanh công cụ chụp…", #selector(toolbar), shortcut: "5"))
         menu.addItem(.separator())
@@ -90,6 +92,7 @@ final class MenuBarController: NSObject {
     @objc private func captureWindow() { onCapture(.window) }
     @objc private func captureFullScreen() { onCapture(.fullScreen) }
     @objc private func lens() { onLens?() }
+    @objc private func scroll() { onScroll?() }
     @objc private func toolbar() { onToolbar?() }
     @objc private func stopRecording() { onStopRecording?() }
     @objc private func showRecent() { onShowRecent?() }

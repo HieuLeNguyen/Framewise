@@ -21,6 +21,8 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.nguyenvanhieu.ChupCore
         GENERATE_INFOPLIST_FILE: YES
         SKIP_INSTALL: YES
+        # Ghép ảnh cuộn chạy theo từng khung: bản Debug cũng tối ưu để tự kiểm thử đúng tốc độ thật.
+        SWIFT_OPTIMIZATION_LEVEL: "-O"
   Chup:
     type: application
     platform: macOS

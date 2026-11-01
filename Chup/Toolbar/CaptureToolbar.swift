@@ -2,7 +2,7 @@ import AppKit
 import ChupCore
 import SwiftUI
 
-/// Thanh công cụ ⌘⇧5: gom ba kiểu chụp, hai kiểu quay và tuỳ chọn quay.
+/// Thanh công cụ ⌘⇧5: gom bốn kiểu chụp (cả chụp cuộn), hai kiểu quay và tuỳ chọn quay.
 /// Panel không kích hoạt app nhưng nhận được Esc/Return; bấm ra ngoài thì đóng.
 @MainActor
 final class CaptureToolbar {
@@ -130,6 +130,7 @@ struct CaptureToolbarView: View {
             item(.region, "crop", "Vùng")
             item(.window, "macwindow", "Cửa sổ")
             item(.screen, "desktopcomputer", "Màn hình")
+            item(.scroll, "rectangle.expand.vertical", "Cuộn")
             separator
             item(.recordRegion, "rectangle.dashed.badge.record", "Quay vùng")
             item(.recordScreen, "menubar.dock.rectangle.badge.record", "Quay màn hình")

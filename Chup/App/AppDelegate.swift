@@ -15,6 +15,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var lens: LensController?
     private var toolbar: CaptureToolbar?
     private var record: RecordController?
+    private var scroll: ScrollCaptureController?
     /// Cửa sổ cắt đang mở, theo thẻ (mỗi clip một cửa sổ).
     private var trims: [UUID: TrimWindowController] = [:]
 
@@ -83,6 +84,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Task { await quickOverlay.show(video: clip, result: result) }
         }
         self.record = record
+        let scroll = ScrollCaptureController(coordinator: coordinator)
+        self.scroll = scroll
         let toolbar = CaptureToolbar(prefs: prefs)
         toolbar.onPick = { [weak self] mode in self?.toolbarPicked(mode) }
         self.toolbar = toolbar
@@ -92,7 +95,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case .fullScreen: self?.capture(.fullScreen)
             case .region: self?.capture(.region)
             case .toolbar: self?.toolbarKey()
-            case .lens: self?.lens?.start()
+            case .lens: if !(self?.scroll?.isActive ?? false) { self?.lens?.start() }
             }
         }
         let failed = hotkeys.start()
@@ -103,6 +106,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menuBar?.onShowRecent = { Task { await quickOverlay.showRecent() } }
         menuBar?.onSettings = { [weak self] in self?.settings?.show() }
         menuBar?.onLens = { [weak self] in self?.lens?.start() }
+        menuBar?.onScroll = { [weak self] in self?.startScroll() }
         menuBar?.onToolbar = { [weak self] in self?.toolbar?.show() }
         menuBar?.onStopRecording = { [weak self] in Task { await self?.record?.stop() } }
         editors?.onOpenSettings = { [weak self] in self?.settings?.show() }
@@ -138,8 +142,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 selftest("toolbar: shown=\(self?.toolbar?.isShown ?? false) key=\(NSApp.keyWindow is CaptureToolbarPanel)")
             }
         }
-        if ProcessInfo.processInfo.environment["CHUP_SELFTEST"] == "scroll-probe" {
-            Task { await ScrollProbe.run(history: history, editors: editors) }
+        if ProcessInfo.processInfo.environment["CHUP_SELFTEST"] == "scroll" {
+            Task { await ScrollSelftest.run(scroll) }
+        }
+        if ProcessInfo.processInfo.environment["CHUP_SELFTEST"] == "scroll-region" {
+            Task { await ScrollSelftest.runRegion(scroll) }
         }
         if ProcessInfo.processInfo.environment["CHUP_SELFTEST"] == "record" {
             Task { await RecordSelftest.run(record, overlay: quickOverlay) }
@@ -152,7 +159,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         // Tự kiểm thử: CHUP_SELFTEST=region|window mở thẳng chế độ chọn sau 1 giây (chỉ bản Debug).
-        if let mode = ProcessInfo.processInfo.environment["CHUP_SELFTEST"], !["editor", "stack", "settings", "translate", "lens", "lens-select", "record", "trim", "toolbar", "scroll-probe"].contains(mode) {
+        if let mode = ProcessInfo.processInfo.environment["CHUP_SELFTEST"], !["editor", "stack", "settings", "translate", "lens", "lens-select", "record", "trim", "toolbar", "scroll", "scroll-region"].contains(mode) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
                 self?.capture(mode == "window" ? .window : .region)
             }
@@ -290,10 +297,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .region: capture(.region)
         case .window: capture(.window)
         case .screen: capture(.fullScreen)
-        case .scroll: break   // E4: chụp cuộn
+        case .scroll: startScroll()
         case .recordRegion: record?.start(.region)
         case .recordScreen: record?.start(.screen)
         }
+    }
+
+    private func startScroll() {
+        guard !(record?.isActive ?? false) else { return }
+        scroll?.start()
     }
 
     @discardableResult
@@ -314,9 +326,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return trim
     }
 
-    /// ⌘⇧5: đang quay (hoặc đếm ngược) thì dừng, không thì mở/đóng thanh công cụ.
+    /// ⌘⇧5: đang chụp cuộn thì Xong; đang quay (hoặc đếm ngược) thì dừng; không thì mở/đóng thanh công cụ.
     private func toolbarKey() {
-        if let record, record.isActive {
+        if let scroll, scroll.isActive {
+            Task { await scroll.finish() }
+        } else if let record, record.isActive {
             Task { await record.stop() }
         } else {
             toolbar?.toggle()
@@ -324,7 +338,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func capture(_ mode: CaptureCoordinator.Mode) {
-        guard let coordinator else { return }
+        guard let coordinator, !(scroll?.isActive ?? false) else { return }
         Task { await coordinator.start(mode) }
     }
 

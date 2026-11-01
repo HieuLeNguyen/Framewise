@@ -44,7 +44,7 @@ final class CaptureCoordinator {
             case .window: image = try await select(startInWindowMode: true)
             }
             guard let image else { return }
-            await finish(image)
+            await deliver(image)
         } catch is CancellationError {
             return
         } catch {
@@ -118,7 +118,8 @@ final class CaptureCoordinator {
         }
     }
 
-    private func finish(_ image: CGImage) async {
+    /// Xuất ảnh (lưu, copy, âm thanh), thêm vào lịch sử rồi báo `onCaptured`. Chụp cuộn cũng đi đường này.
+    func deliver(_ image: CGImage) async {
         let result = await output.deliver(image)
         if let error = result.error {
             showError("Không lưu được file ảnh", error)
