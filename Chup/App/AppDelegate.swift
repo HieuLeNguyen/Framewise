@@ -290,6 +290,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .region: capture(.region)
         case .window: capture(.window)
         case .screen: capture(.fullScreen)
+        case .scroll: break   // E4: chụp cuộn
         case .recordRegion: record?.start(.region)
         case .recordScreen: record?.start(.screen)
         }

@@ -4,7 +4,7 @@ import Foundation
 public enum AfterCaptureAction: String, CaseIterable, Sendable { case stack, editor, nothing }
 
 /// Nút được tô trên thanh công cụ ⌘⇧5 (nút dùng lần trước).
-public enum ToolbarMode: String, CaseIterable, Sendable { case region, window, screen, recordRegion, recordScreen }
+public enum ToolbarMode: String, CaseIterable, Sendable { case region, window, screen, scroll, recordRegion, recordScreen }
 
 public enum RetentionPolicy: Int, CaseIterable, Sendable {
     case days7 = 7, days30 = 30, days90 = 90, forever = 0
