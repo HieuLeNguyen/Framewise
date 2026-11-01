@@ -2,9 +2,25 @@ import CoreGraphics
 import ChupCore
 import Vision
 
-/// Nhận chữ trên máy bằng Vision.
+/// Nhận chữ trên máy bằng Vision. Ảnh rất cao (trang dài) được nhận dạng theo từng đoạn chồng mép.
 enum TextRecognizer {
     static func recognize(_ image: CGImage) async throws -> [RecognizedLine] {
+        let tiles = OCRTiling.tiles(width: image.width, height: image.height)
+        var lines: [RecognizedLine] = []
+        for tile in tiles {
+            try Task.checkCancellation()
+            let part = tiles.count == 1 ? image
+                : image.cropping(to: CGRect(x: 0, y: tile.y, width: image.width, height: tile.height))
+            guard let part else { continue }
+            for var line in try await recognizeWhole(part) {
+                line.rect.origin.y += CGFloat(tile.y)
+                if tile.keeps(line.rect) { lines.append(line) }
+            }
+        }
+        return lines
+    }
+
+    private static func recognizeWhole(_ image: CGImage) async throws -> [RecognizedLine] {
         var request = RecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.usesLanguageCorrection = true
