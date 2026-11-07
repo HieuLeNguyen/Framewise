@@ -40,7 +40,7 @@ enum LensSelftest {
             lens.prepare()
             try? await Task.sleep(for: .seconds(1.2))
         }
-        // Chụp loại trừ mọi cửa sổ của Chụp (kể cả cửa sổ mẫu), nên đưa thẳng ảnh mẫu vào.
+        // Chụp loại trừ mọi cửa sổ của Framewise (kể cả cửa sổ mẫu), nên đưa thẳng ảnh mẫu vào.
         lens.open(RegionCapture(target: target, pixelRect: pixelRect, image: sample))
 
         // CHUP_SELFTEST_LENS=hover|select|option: đặt trạng thái sau khi dịch xong.

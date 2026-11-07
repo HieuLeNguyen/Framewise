@@ -105,7 +105,7 @@ final class CaptureCoordinator {
         selftest("selection result \(result)")
         switch result {
         case let .region(target, pixelRect):
-            // Chế độ sống: chụp ngay sau khi thả chuột; lớp phủ của Chụp bị loại khỏi ảnh.
+            // Chế độ sống: chụp ngay sau khi thả chuột; lớp phủ của Framewise bị loại khỏi ảnh.
             if let frozen = target.frozenImage { return frozen.cropping(to: pixelRect) }
             // orderOut chỉ xin WindowServer gỡ lớp phủ; chờ vài khung hình để nó thật sự biến mất.
             try await Task.sleep(for: .milliseconds(80))

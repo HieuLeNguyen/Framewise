@@ -2,7 +2,7 @@ import CoreMedia
 import ScreenCaptureKit
 
 /// Luồng khung của một vùng cho chụp cuộn: khoảng 15 khung/giây, BGRA sRGB, không con trỏ,
-/// không cửa sổ của Chụp. Màn hình đứng yên thì ScreenCaptureKit không gửi khung mới.
+/// không cửa sổ của Framewise. Màn hình đứng yên thì ScreenCaptureKit không gửi khung mới.
 final class ScrollFrameSource: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sendable {
     /// Hàng đợi nối tiếp nhận khung; xử lý khung chạy luôn trên hàng đợi này.
     let queue = DispatchQueue(label: "com.nguyenvanhieu.Chup.scroll-frames", qos: .userInitiated)

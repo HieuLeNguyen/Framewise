@@ -55,7 +55,7 @@ final class EditorCoordinator {
         case .corrupt: notice = "Không đọc được nét vẽ cũ. Ảnh được mở lại từ bản gốc."
         case .unsupported(let v):
             readOnly = true
-            notice = "Nét vẽ được lưu bởi phiên bản Chụp mới hơn (định dạng \(v)). Chỉ xem, không sửa được."
+            notice = "Nét vẽ được lưu bởi phiên bản Framewise mới hơn (định dạng \(v)). Chỉ xem, không sửa được."
         }
         // Tài liệu phải khớp ảnh gốc; không khớp thì coi như chưa có nét vẽ.
         if document.canvasSize != empty.canvasSize { document = empty }

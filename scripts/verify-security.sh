@@ -2,7 +2,7 @@
 # Chặn bản build vi phạm ràng buộc bảo mật trong spec (mục 2). Trả mã lỗi khác 0 khi vi phạm.
 set -euo pipefail
 APP="${1:?Cách dùng: verify-security.sh <đường dẫn .app>}"
-BIN="$APP/Contents/MacOS/Chup"
+BIN="$APP/Contents/MacOS/Framewise"
 fail() { echo "✘ $1" >&2; exit 1; }
 
 codesign --verify --strict "$APP" || fail "Chữ ký không hợp lệ"

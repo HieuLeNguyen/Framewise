@@ -56,7 +56,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
     required init?(coder: NSCoder) { fatalError("không dùng") }
 
     private func updateTitle() {
-        let name = state.item.exportedPath.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "Chụp"
+        let name = state.item.exportedPath.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "Framewise"
         window?.title = state.readOnly ? "\(name) — chỉ xem" : name
     }
 

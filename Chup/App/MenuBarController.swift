@@ -19,7 +19,7 @@ final class MenuBarController: NSObject {
         self.onCapture = onCapture
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         super.init()
-        statusItem.button?.image = NSImage(systemSymbolName: "camera.viewfinder", accessibilityDescription: "Chụp")
+        statusItem.button?.image = NSImage(systemSymbolName: "camera.viewfinder", accessibilityDescription: "Framewise")
 
         let menu = NSMenu()
         if hotkeysFailed {
@@ -39,7 +39,7 @@ final class MenuBarController: NSObject {
         settings.target = self
         menu.addItem(settings)
         menu.addItem(.separator())
-        menu.addItem(NSMenuItem(title: "Thoát Chụp", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+        menu.addItem(NSMenuItem(title: "Thoát Framewise", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
         statusItem.menu = menu
         self.menu = menu
     }
@@ -51,7 +51,7 @@ final class MenuBarController: NSObject {
         guard let button = statusItem.button else { return }
         guard let start else {
             statusItem.length = NSStatusItem.squareLength
-            button.image = NSImage(systemSymbolName: "camera.viewfinder", accessibilityDescription: "Chụp")
+            button.image = NSImage(systemSymbolName: "camera.viewfinder", accessibilityDescription: "Framewise")
             button.title = ""
             button.imagePosition = .imageOnly
             button.action = nil
@@ -101,7 +101,7 @@ final class MenuBarController: NSObject {
     @objc private func showHotkeyHelp() {
         let alert = NSAlert()
         alert.messageText = "Phím tắt ⌘⇧2/3/4/5 đang bị app khác giữ"
-        alert.informativeText = "Tắt phím chụp màn hình của macOS (Cài đặt → Bàn phím → Phím tắt → Ảnh màn hình) và của các app chụp khác, rồi mở lại Chụp."
+        alert.informativeText = "Tắt phím chụp màn hình của macOS (Cài đặt → Bàn phím → Phím tắt → Ảnh màn hình) và của các app chụp khác, rồi mở lại Framewise."
         NSApp.activate()
         alert.runModal()
     }

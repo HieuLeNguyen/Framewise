@@ -1,7 +1,7 @@
 import AppKit
 import ScreenCaptureKit
 
-/// Chụp lại vùng của khung ghim theo chu kỳ (đã loại trừ cửa sổ của Chụp nên không chụp phải chính khung dịch).
+/// Chụp lại vùng của khung ghim theo chu kỳ (đã loại trừ cửa sổ của Framewise nên không chụp phải chính khung dịch).
 /// Ảnh theo dõi chụp nhỏ (rộng tối đa 320 px) cho nhẹ máy; ảnh để dịch chụp nét bằng `captureFull`.
 @MainActor
 final class LensWatcher {

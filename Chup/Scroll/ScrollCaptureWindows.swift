@@ -110,7 +110,7 @@ final class ScrollControlPanel: NSPanel {
     }
 
     /// Đặt bên phải vùng nếu đủ chỗ, không thì bên trái, không nữa thì trong góc dưới-phải của vùng
-    /// (panel là cửa sổ của Chụp nên không lọt vào ảnh).
+    /// (panel là cửa sổ của Framewise nên không lọt vào ảnh).
     func place(beside region: CGRect, in visible: CGRect) {
         let size = frame.size
         let gap: CGFloat = 12

@@ -4,7 +4,7 @@ import ChupCore
 import ScreenCaptureKit
 
 /// Quay một vùng (hoặc cả màn hình) ra file .mp4 H.264 bằng `SCRecordingOutput`.
-/// Mọi cửa sổ của Chụp bị loại khỏi video, trừ các cửa sổ trong `keep` (vòng cú bấm).
+/// Mọi cửa sổ của Framewise bị loại khỏi video, trừ các cửa sổ trong `keep` (vòng cú bấm).
 @MainActor
 final class ScreenRecorder: NSObject {
     enum Failure: LocalizedError {

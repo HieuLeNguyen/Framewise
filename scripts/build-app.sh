@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 # Keychain có nhiều chứng chỉ trùng tên nên phải ký theo SHA-1.
 # Đổi bằng biến môi trường khi chứng chỉ hết hạn (hết hạn 2027-10-21).
 SIGN_ID="${CHUP_SIGN_ID:-4B76E513F464FD685727AC0A5DE168588E6EE8C2}"
-APP_NAME="Chụp.app"
+APP_NAME="Framewise.app"
 
 xcodegen generate --quiet
 xcodebuild -project Chup.xcodeproj -scheme Chup -configuration Release \
@@ -14,7 +14,7 @@ xcodebuild -project Chup.xcodeproj -scheme Chup -configuration Release \
   -derivedDataPath build/DerivedData CODE_SIGNING_ALLOWED=NO -quiet build
 
 rm -rf "build/$APP_NAME"
-cp -R build/DerivedData/Build/Products/Release/Chup.app "build/$APP_NAME"
+cp -R build/DerivedData/Build/Products/Release/Framewise.app "build/$APP_NAME"
 
 # Ký từ trong ra ngoài: framework trước, app sau (không dùng --deep).
 codesign --force --options runtime --timestamp=none --sign "$SIGN_ID" \

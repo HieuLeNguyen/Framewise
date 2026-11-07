@@ -46,7 +46,7 @@ struct SettingsView: View {
 
     private var general: some View {
         Form {
-            Toggle("Mở Chụp khi đăng nhập", isOn: Binding(get: { model.launchAtLogin }, set: { model.setLaunchAtLogin($0) }))
+            Toggle("Mở Framewise khi đăng nhập", isOn: Binding(get: { model.launchAtLogin }, set: { model.setLaunchAtLogin($0) }))
             if let error = model.launchError { Text(error).foregroundStyle(.red).font(.caption) }
             Toggle("Âm thanh khi chụp", isOn: $model.playSound)
             Toggle("Đóng băng màn hình khi chọn vùng", isOn: $model.freezeScreen)

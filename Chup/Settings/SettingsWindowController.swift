@@ -10,7 +10,7 @@ final class SettingsWindowController: NSWindowController {
     init(model: SettingsModel) {
         self.model = model
         let window = NSWindow(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
-        window.title = "Cài đặt Chụp"
+        window.title = "Cài đặt Framewise"
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: SettingsView(model: model))
         super.init(window: window)

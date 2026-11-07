@@ -126,7 +126,7 @@ final class ClickRippleWindow {
         if let m = NSEvent.addGlobalMonitorForEvents(matching: mask, handler: { [weak self] _ in
             MainActor.assumeIsolated { self?.ripple(at: NSEvent.mouseLocation) }
         }) { monitors.append(m) }
-        // Cú bấm vào cửa sổ của chính Chụp (thẻ, thanh menu) không tới monitor toàn cục.
+        // Cú bấm vào cửa sổ của chính Framewise (thẻ, thanh menu) không tới monitor toàn cục.
         if let m = NSEvent.addLocalMonitorForEvents(matching: mask, handler: { [weak self] event in
             self?.ripple(at: NSEvent.mouseLocation)
             return event

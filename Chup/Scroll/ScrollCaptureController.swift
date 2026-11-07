@@ -1,7 +1,7 @@
 import AppKit
 import ChupCore
 
-/// Điều phối một lượt chụp trang dài: chọn vùng → viền và panel → người dùng tự cuộn, Chụp ghép từng khung
+/// Điều phối một lượt chụp trang dài: chọn vùng → viền và panel → người dùng tự cuộn, Framewise ghép từng khung
 /// → Xong thì ảnh dài đi qua đường chụp thường (lưu, copy, lịch sử, chồng thẻ).
 @MainActor
 final class ScrollCaptureController {

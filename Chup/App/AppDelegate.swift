@@ -20,7 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var trims: [UUID: TrimWindowController] = [:]
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        // Chỉ một bản Chụp được giữ phím tắt; bản mở sau tự thoát.
+        // Chỉ một bản Framewise được giữ phím tắt; bản mở sau tự thoát.
         let myPID = ProcessInfo.processInfo.processIdentifier
         let others = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "")
             .filter { $0.processIdentifier != myPID && !$0.isTerminated }
@@ -356,8 +356,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Lần đầu: macOS hiện hộp thoại xin quyền. Các lần sau: trả false ngay.
         if CGRequestScreenCaptureAccess() { return }
         let alert = NSAlert()
-        alert.messageText = "Chụp cần quyền Ghi màn hình"
-        alert.informativeText = "Mở Cài đặt hệ thống → Quyền riêng tư & Bảo mật → Ghi màn hình, bật Chụp, rồi mở lại Chụp."
+        alert.messageText = "Framewise cần quyền Ghi màn hình"
+        alert.informativeText = "Mở Cài đặt hệ thống → Quyền riêng tư & Bảo mật → Ghi màn hình, bật Framewise, rồi mở lại Framewise."
         alert.addButton(withTitle: "Mở Cài đặt")
         alert.addButton(withTitle: "Để sau")
         NSApp.activate()
