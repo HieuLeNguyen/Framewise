@@ -12,6 +12,7 @@ final class MenuBarController: NSObject {
     var onScroll: (() -> Void)?
     var onToolbar: (() -> Void)?
     var onStopRecording: (() -> Void)?
+    var onShortcutGuide: (() -> Void)?
     private var menu: NSMenu?
     private var recordingTimer: Timer?
 
@@ -35,6 +36,7 @@ final class MenuBarController: NSObject {
         menu.addItem(item("Thanh công cụ chụp…", #selector(toolbar), shortcut: "5"))
         menu.addItem(.separator())
         menu.addItem(item("Hiện ảnh vừa chụp", #selector(showRecent)))
+        menu.addItem(item("Phím tắt không ăn?…", #selector(showShortcutGuide)))
         let settings = NSMenuItem(title: "Cài đặt…", action: #selector(openSettings), keyEquivalent: ",")
         settings.target = self
         menu.addItem(settings)
@@ -98,11 +100,15 @@ final class MenuBarController: NSObject {
     @objc private func showRecent() { onShowRecent?() }
     @objc private func openSettings() { onSettings?() }
 
+    @objc private func showShortcutGuide() { onShortcutGuide?() }
+
     @objc private func showHotkeyHelp() {
         let alert = NSAlert()
         alert.messageText = "Phím tắt ⌘⇧2/3/4/5 đang bị app khác giữ"
-        alert.informativeText = "Tắt phím chụp màn hình của macOS (Cài đặt → Bàn phím → Phím tắt → Ảnh màn hình) và của các app chụp khác, rồi mở lại Framewise."
+        alert.informativeText = "Thoát các app chụp màn hình khác đang giữ phím này, rồi mở lại Framewise. Phím chụp có sẵn của macOS thì tắt theo hướng dẫn."
+        alert.addButton(withTitle: "Xem hướng dẫn")
+        alert.addButton(withTitle: "Đóng")
         NSApp.activate()
-        alert.runModal()
+        if alert.runModal() == .alertFirstButtonReturn { onShortcutGuide?() }
     }
 }

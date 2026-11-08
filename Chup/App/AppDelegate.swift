@@ -18,6 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var scroll: ScrollCaptureController?
     /// Cửa sổ cắt đang mở, theo thẻ (mỗi clip một cửa sổ).
     private var trims: [UUID: TrimWindowController] = [:]
+    private var shortcutGuide: ShortcutGuideWindowController?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Chỉ một bản Framewise được giữ phím tắt; bản mở sau tự thoát.
@@ -109,6 +110,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menuBar?.onScroll = { [weak self] in self?.startScroll() }
         menuBar?.onToolbar = { [weak self] in self?.toolbar?.show() }
         menuBar?.onStopRecording = { [weak self] in Task { await self?.record?.stop() } }
+        let guide = ShortcutGuideWindowController()
+        shortcutGuide = guide
+        menuBar?.onShortcutGuide = { guide.show() }
+        settingsModel.onShowShortcutGuide = { guide.show() }
+        // Lần chạy đầu: hướng dẫn tắt phím chụp của macOS, không thì ⇧⌘3/4/5 vẫn mở công cụ của macOS
+        if !prefs.shortcutGuideShown {
+            prefs.shortcutGuideShown = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { guide.show() }
+        }
         editors?.onOpenSettings = { [weak self] in self?.settings?.show() }
 
         purgeHistory()
@@ -117,6 +127,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Task { await openSelftestEditor() }
         }
         if ProcessInfo.processInfo.environment["CHUP_SELFTEST"] == "settings" { settings?.show() }
+        if ProcessInfo.processInfo.environment["CHUP_SELFTEST"] == "shortcut-guide" { shortcutGuide?.show() }
         if ProcessInfo.processInfo.environment["CHUP_SELFTEST"] == "translate" {
             Task { await openSelftestTranslate() }
         }

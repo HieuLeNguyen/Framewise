@@ -125,7 +125,7 @@ Cài vào Applications:
 rm -rf /Applications/Framewise.app && cp -R build/Framewise.app /Applications/
 ```
 
-Lần đầu mở, cấp quyền tại **Cài đặt hệ thống → Quyền riêng tư & Bảo mật → Ghi màn hình**, rồi mở lại Framewise. Để dùng ⌘⇧3, ⌘⇧4, ⌘⇧5, tắt các phím chụp màn hình của macOS tại **Cài đặt → Bàn phím → Phím tắt → Ảnh màn hình**.
+Lần đầu mở, cấp quyền tại **Cài đặt hệ thống → Quyền riêng tư & Bảo mật → Ghi màn hình**, rồi mở lại Framewise. Để dùng ⌘⇧3, ⌘⇧4, ⌘⇧5, tắt các phím chụp màn hình của macOS: **Cài đặt hệ thống → Bàn phím → Phím tắt bàn phím… → Ảnh màn hình**, bỏ chọn cả 5 ô. Framewise tự hiện hướng dẫn này ở lần chạy đầu (có nút mở thẳng trang Bàn phím, không tự đổi cài đặt hệ thống); mở lại ở menu → **Phím tắt không ăn?…** hoặc **Cài đặt → Chung**.
 
 ## Kiểm thử
 

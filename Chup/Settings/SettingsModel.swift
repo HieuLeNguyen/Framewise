@@ -34,6 +34,8 @@ final class SettingsModel {
     private(set) var launchAtLogin = SMAppService.mainApp.status == .enabled
     private(set) var launchError: String?
     @ObservationIgnored var onRetentionChanged: (() -> Void)?
+    /// Mở cửa sổ hướng dẫn tắt phím chụp của macOS.
+    @ObservationIgnored var onShowShortcutGuide: (() -> Void)?
 
     init(prefs: Preferences, folders: FolderAccess, history: HistoryStore?) {
         self.prefs = prefs

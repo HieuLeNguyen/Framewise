@@ -23,6 +23,7 @@ public final class Preferences: @unchecked Sendable {
         static let translateTarget = "translateTarget", autoTranslate = "autoTranslate"
         static let recordAudio = "recordAudio", recordShowClicks = "recordShowClicks", recordCountdown = "recordCountdown"
         static let recordFPS = "recordFPS", lastToolbarMode = "lastToolbarMode"
+        static let shortcutGuideShown = "shortcutGuideShown"
         static func style(_ tool: EditorTool) -> String { "style.\(tool.rawValue)" }
     }
     private let defaults: UserDefaults
@@ -125,6 +126,9 @@ public final class Preferences: @unchecked Sendable {
     public func setStyle(_ style: AnnotationStyle, for tool: EditorTool) {
         defaults.set(try? JSONEncoder().encode(style), forKey: Key.style(tool))
     }
+
+    /// Đã hiện hướng dẫn tắt phím chụp của macOS ở lần chạy đầu.
+    public var shortcutGuideShown: Bool { get { defaults.bool(forKey: Key.shortcutGuideShown) } set { defaults.set(newValue, forKey: Key.shortcutGuideShown) } }
 
     public var hasCompletedOnboarding: Bool { get { defaults.bool(forKey: Key.onboarding) } set { defaults.set(newValue, forKey: Key.onboarding) } }
 }

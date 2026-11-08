@@ -46,6 +46,14 @@ struct SettingsView: View {
 
     private var general: some View {
         Form {
+            Section("Phím tắt ⇧⌘3 / ⇧⌘4 / ⇧⌘5") {
+                Text("Bấm phím mà công cụ chụp của macOS hiện ra thay vì Framewise? Tắt phím chụp ảnh màn hình của macOS một lần: Cài đặt hệ thống → Bàn phím → Phím tắt bàn phím… → Ảnh màn hình, bỏ chọn cả 5 ô.")
+                    .font(.callout).fixedSize(horizontal: false, vertical: true)
+                HStack {
+                    Button("Mở Cài đặt Bàn phím") { NSWorkspace.shared.open(SystemShortcuts.keyboardSettingsURL) }
+                    Button("Xem hướng dẫn từng bước…") { model.onShowShortcutGuide?() }
+                }
+            }
             Toggle("Mở Framewise khi đăng nhập", isOn: Binding(get: { model.launchAtLogin }, set: { model.setLaunchAtLogin($0) }))
             if let error = model.launchError { Text(error).foregroundStyle(.red).font(.caption) }
             Toggle("Âm thanh khi chụp", isOn: $model.playSound)
