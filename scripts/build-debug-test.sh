@@ -2,7 +2,7 @@
 # Build bản Debug có ký vào build/Debug-test để tự kiểm thử (cờ CHUP_SELFTEST chỉ có ở bản này).
 set -euo pipefail
 cd "$(dirname "$0")/.."
-SIGN_ID="${CHUP_SIGN_ID:-4B76E513F464FD685727AC0A5DE168588E6EE8C2}"
+SIGN_ID="${CHUP_SIGN_ID:-C2354FBAB54FF2208C45C28779D30A83CC898902}"
 D="build/Debug-test/Framewise.app"
 xcodegen generate --quiet
 xcodebuild -project Chup.xcodeproj -scheme Chup -configuration Debug -destination 'platform=macOS,arch=arm64' \

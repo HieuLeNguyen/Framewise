@@ -4,8 +4,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 # Keychain có nhiều chứng chỉ trùng tên nên phải ký theo SHA-1.
-# Đổi bằng biến môi trường khi chứng chỉ hết hạn (hết hạn 2027-10-21).
-SIGN_ID="${CHUP_SIGN_ID:-4B76E513F464FD685727AC0A5DE168588E6EE8C2}"
+# Đổi bằng biến môi trường khi chứng chỉ hết hạn (hết hạn 2027-10-19).
+SIGN_ID="${CHUP_SIGN_ID:-C2354FBAB54FF2208C45C28779D30A83CC898902}"
 APP_NAME="Framewise.app"
 
 xcodegen generate --quiet

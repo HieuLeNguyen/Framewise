@@ -2,7 +2,7 @@
 # Kiểm thử âm tính: ký lại bản build với quyền mạng, verify-security.sh PHẢI thất bại.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-SIGN_ID="${CHUP_SIGN_ID:-4B76E513F464FD685727AC0A5DE168588E6EE8C2}"
+SIGN_ID="${CHUP_SIGN_ID:-C2354FBAB54FF2208C45C28779D30A83CC898902}"
 [[ -d "build/Framewise.app" ]] || { echo "Chưa có build/Framewise.app – chạy ./scripts/build-app.sh trước"; exit 1; }
 
 TMP=$(mktemp -d)
